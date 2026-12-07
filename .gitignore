@@ -1,0 +1,23 @@
+# Frontend
+node_modules/
+dist/
+
+# Backend
+target/
+*.class
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# IDE files
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
