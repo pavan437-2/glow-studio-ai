@@ -1,41 +1,92 @@
 import {
-  BrowserRouter,
-  Routes,
-  Route,
-  Link
-} from 'react-router-dom'
+    BrowserRouter,
+    Routes,
+    Route,
+    NavLink,
+} from "react-router-dom";
 
-import HomePage from './Pages/HomePage'
-import BookingPage from './Pages/BookingPage'
-import ChatPage from './Pages/ChatPage'
-import AdminPage from './Pages/AdminPage'
+import HomePage from "./Pages/HomePage";
+import BookingPage from "./Pages/BookingPage";
+import ChatPage from "./Pages/ChatPage";
+import AdminPage from "./Pages/AdminPage";
+import ServicesPage from "./Pages/admin/ServicesPage";
+
+import "./App.css";
 
 function App() {
-  return (
-    <BrowserRouter>
+    return (
+        <BrowserRouter>
+            <div className="app">
 
-      <nav>
-        <Link to="/">Glow Studio</Link>
-        {' | '}
-        <Link to="/book">Book</Link>
-        {' | '}
-        <Link to="/chat">AI Assistant</Link>
-        {' | '}
-        <Link to="/admin">Admin</Link>
-      </nav>
+                {/* Navigation Bar */}
+                <nav className="navbar">
 
-      <Routes>
-        <Route path="/" element={<HomePage />} />
+                    <NavLink to="/" className="logo">
+                        Glow Studio
+                    </NavLink>
 
-        <Route path="/book" element={<BookingPage />} />
+                    <div className="nav-links">
 
-        <Route path="/chat" element={<ChatPage />} />
+                        <NavLink to="/" end>
+                            Home
+                        </NavLink>
 
-        <Route path="/admin" element={<AdminPage />} />
-      </Routes>
+                        <NavLink to="/book">
+                            Book Appointment
+                        </NavLink>
 
-    </BrowserRouter>
-  )
+                        <NavLink to="/chat">
+                            AI Assistant
+                        </NavLink>
+
+                        <NavLink to="/admin">
+                            Admin
+                        </NavLink>
+
+                    </div>
+
+                </nav>
+
+                {/* Page Routes */}
+                <main className="main-content">
+                    <Routes>
+
+                        <Route
+                            path="/"
+                            element={<HomePage />}
+                        />
+
+                        <Route
+                            path="/book"
+                            element={<BookingPage />}
+                        />
+
+                        <Route
+                            path="/chat"
+                            element={<ChatPage />}
+                        />
+
+                        <Route
+                            path="/admin"
+                            element={<AdminPage />}
+                        />
+
+                        <Route
+                            path="/admin/services"
+                            element={<ServicesPage />}
+                        />
+
+                        <Route
+                            path="*"
+                            element={<h2>404 - Page Not Found</h2>}
+                        />
+
+                    </Routes>
+                </main>
+
+            </div>
+        </BrowserRouter>
+    );
 }
 
-export default App
+export default App;

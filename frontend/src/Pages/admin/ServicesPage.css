@@ -1,0 +1,263 @@
+.services-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px 24px;
+    color: #1f2937;
+    text-align: left;
+}
+
+.services-page * {
+    box-sizing: border-box;
+}
+
+.services-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.services-header h1 {
+    font-size: 30px;
+    margin: 0 0 8px;
+}
+
+.services-header p {
+    color: #64748b;
+    margin: 0;
+}
+
+.service-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.stat-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px;
+}
+
+.stat-card span {
+    color: #64748b;
+    font-size: 14px;
+}
+
+.stat-card h2 {
+    margin: 10px 0 0;
+    font-size: 30px;
+}
+
+.service-form-card,
+.service-list-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 24px;
+}
+
+.service-form-card h2,
+.service-list-card h2 {
+    margin: 0 0 20px;
+    font-size: 20px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.form-group label {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.form-group input,
+.form-group textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    background: white;
+    color: #1f2937;
+}
+
+.form-group input:focus,
+.form-group textarea:focus {
+    outline: 2px solid #a78bfa;
+    border-color: #7c3aed;
+}
+
+.form-group textarea {
+    min-height: 90px;
+    resize: vertical;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.form-actions,
+.table-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.services-page button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-family: inherit;
+}
+
+.services-page button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.primary-button {
+    background: #7c3aed;
+    color: white;
+    border: none;
+}
+
+.primary-button:hover:not(:disabled) {
+    background: #6d28d9;
+}
+
+.secondary-button {
+    background: white;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+}
+
+.table-wrapper {
+    overflow-x: auto;
+}
+
+.services-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.services-table th,
+.services-table td {
+    padding: 16px 12px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.services-table th {
+    font-size: 13px;
+    color: #64748b;
+    background: #f8fafc;
+}
+
+.services-table td p {
+    font-size: 13px;
+    color: #64748b;
+    margin: 6px 0 0;
+}
+
+.status-active,
+.status-inactive {
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.status-active {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.status-inactive {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.edit-button {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: none;
+}
+
+.delete-button {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: none;
+}
+
+.activate-button {
+    background: #dcfce7;
+    color: #166534;
+    border: none;
+}
+
+.error-message {
+    background: #fef2f2;
+    color: #b91c1c;
+    padding: 14px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.success-message {
+    background: #f0fdf4;
+    color: #166534;
+    padding: 14px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px;
+    color: #64748b;
+}
+
+@media (max-width: 768px) {
+    .services-page {
+        padding: 16px;
+    }
+
+    .service-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+
+    .services-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
