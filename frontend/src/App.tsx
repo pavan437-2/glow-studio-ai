@@ -9,21 +9,24 @@ import HomePage from "./Pages/HomePage";
 import BookingPage from "./Pages/BookingPage";
 import ChatPage from "./Pages/ChatPage";
 import AdminPage from "./Pages/AdminPage";
+
 import ServicesPage from "./Pages/admin/ServicesPage";
+import StylistsPage from "./Pages/admin/StylistsPage";
 
 import "./App.css";
 
 function App() {
     return (
         <BrowserRouter>
+
             <div className="app">
 
                 {/* Navigation Bar */}
                 <nav className="navbar">
 
-                    <NavLink to="/" className="logo">
+                    <div className="brand">
                         Glow Studio
-                    </NavLink>
+                    </div>
 
                     <div className="nav-links">
 
@@ -49,6 +52,7 @@ function App() {
 
                 {/* Page Routes */}
                 <main className="main-content">
+
                     <Routes>
 
                         <Route
@@ -77,14 +81,22 @@ function App() {
                         />
 
                         <Route
+                            path="/admin/stylists"
+                            element={<StylistsPage />}
+                        />
+
+                        {/* Invalid URL */}
+                        <Route
                             path="*"
-                            element={<h2>404 - Page Not Found</h2>}
+                            element={<h1>404 - Page Not Found</h1>}
                         />
 
                     </Routes>
+
                 </main>
 
             </div>
+
         </BrowserRouter>
     );
 }

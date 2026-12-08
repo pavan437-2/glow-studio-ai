@@ -1,0 +1,146 @@
+.stylists-page fieldset {
+    border: none;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.assignment-description {
+    color: #64748b;
+    font-size: 14px;
+    margin: 0 0 8px;
+}
+
+.service-selection-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.service-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    cursor: pointer;
+    background: white;
+}
+
+.service-option.selected {
+    border-color: #7c3aed;
+    background: #f5f3ff;
+}
+
+.stylists-page .service-option input {
+    width: 16px;
+    height: 16px;
+    margin-top: 3px;
+    accent-color: #7c3aed;
+}
+
+.service-option div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.service-option strong {
+    font-size: 14px;
+}
+
+.service-option span {
+    font-size: 12px;
+    color: #64748b;
+}
+
+.service-option small {
+    color: #b45309;
+    font-size: 12px;
+}
+
+.selection-count {
+    color: #7c3aed;
+    font-size: 13px;
+    margin: 5px 0;
+}
+
+.stylist-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.stylist-card {
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: white;
+}
+
+.stylist-card-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.stylist-avatar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #ede9fe;
+    color: #7c3aed;
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.stylist-identity h3 {
+    margin: 0 0 8px;
+    font-size: 18px;
+}
+
+.stylist-contact {
+    margin: 18px 0;
+    overflow-wrap: anywhere;
+}
+
+.stylist-contact p {
+    font-size: 14px;
+    color: #64748b;
+    margin: 6px 0;
+}
+
+.assigned-services {
+    margin-bottom: 20px;
+}
+
+.assigned-services strong {
+    font-size: 14px;
+}
+
+.service-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.service-tag {
+    background: #f5f3ff;
+    color: #6d28d9;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+}
+
+@media (max-width: 768px) {
+    .service-selection-grid,
+    .stylist-grid {
+        grid-template-columns: 1fr;
+    }
+}
