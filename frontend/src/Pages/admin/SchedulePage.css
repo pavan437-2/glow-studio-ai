@@ -1,0 +1,159 @@
+.schedule-page fieldset {
+    border: none;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.schedule-page select,
+.holidays-page select {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: white;
+    color: #1f2937;
+    font-size: 14px;
+    box-sizing: border-box;
+}
+
+.schedule-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin: 24px 0 16px;
+    flex-wrap: wrap;
+}
+
+.day-card {
+    padding: 22px;
+    margin-bottom: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: white;
+    color: #1f2937;
+}
+
+.day-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.day-header h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.break-section {
+    border-top: 1px solid #e2e8f0;
+    padding-top: 16px;
+    margin-top: 12px;
+}
+
+.break-section h4 {
+    margin: 0 0 12px;
+}
+
+.break-section p {
+    font-size: 14px;
+    color: #64748b;
+}
+
+.break-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    align-items: end;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.break-row .form-group {
+    margin-bottom: 0;
+}
+
+.break-row button {
+    min-height: 40px;
+}
+
+.weekly-off {
+    padding: 14px;
+    background: #f1f5f9;
+    color: #64748b;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.schedule-save-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 20px;
+    background: white;
+    color: #1f2937;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    margin-top: 20px;
+}
+
+.schedule-save-bar span {
+    color: #64748b;
+    font-size: 14px;
+}
+
+.holiday-list {
+    display: grid;
+    gap: 14px;
+}
+
+.holiday-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: white;
+    color: #1f2937;
+}
+
+.holiday-card h3 {
+    margin: 0 0 8px;
+}
+
+.holiday-card p {
+    margin: 5px 0;
+    color: #64748b;
+    font-size: 14px;
+}
+
+.holiday-scope {
+    display: inline-block;
+    padding: 5px 10px;
+    background: #ede9fe;
+    color: #6d28d9;
+    border-radius: 20px;
+    font-size: 12px;
+}
+
+@media (max-width: 600px) {
+
+    .schedule-save-bar,
+    .day-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .break-row {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .holiday-card {
+        flex-wrap: wrap;
+    }
+}

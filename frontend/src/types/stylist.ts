@@ -1,3 +1,5 @@
+import type { WorkingDay } from "./schedule";
+
 export interface Stylist {
     id: string;
     name: string;
@@ -5,6 +7,7 @@ export interface Stylist {
     phone: string;
     serviceIds: string[];
     active: boolean;
+    weeklySchedule?: WorkingDay[];
 }
 
 export interface StylistRequest {

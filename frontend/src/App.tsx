@@ -12,6 +12,8 @@ import AdminPage from "./Pages/AdminPage";
 
 import ServicesPage from "./Pages/admin/ServicesPage";
 import StylistsPage from "./Pages/admin/StylistsPage";
+import SchedulePage from "./Pages/admin/SchedulePage";
+import HolidaysPage from "./Pages/admin/HolidaysPage";
 
 import "./App.css";
 
@@ -55,6 +57,7 @@ function App() {
 
                     <Routes>
 
+                        {/* Public Pages */}
                         <Route
                             path="/"
                             element={<HomePage />}
@@ -70,25 +73,42 @@ function App() {
                             element={<ChatPage />}
                         />
 
+                        {/* Admin Dashboard */}
                         <Route
                             path="/admin"
                             element={<AdminPage />}
                         />
 
+                        {/* Service Management */}
                         <Route
                             path="/admin/services"
                             element={<ServicesPage />}
                         />
 
+                        {/* Stylist Management */}
                         <Route
                             path="/admin/stylists"
                             element={<StylistsPage />}
                         />
 
+                        {/* Schedule Management */}
+                        <Route
+                            path="/admin/schedules"
+                            element={<SchedulePage />}
+                        />
+
+                        {/* Holiday Management */}
+                        <Route
+                            path="/admin/holidays"
+                            element={<HolidaysPage />}
+                        />
+
                         {/* Invalid URL */}
                         <Route
                             path="*"
-                            element={<h1>404 - Page Not Found</h1>}
+                            element={
+                                <h1>404 - Page Not Found</h1>
+                            }
                         />
 
                     </Routes>
