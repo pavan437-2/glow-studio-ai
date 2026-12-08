@@ -13,16 +13,23 @@ public class Stylist {
     private String id;
 
     private String name;
+
     private String email;
+
     private String phone;
 
     private List<String> serviceIds = new ArrayList<>();
 
+    // Weekly working schedule
+    private List<WorkingDay> weeklySchedule = new ArrayList<>();
+
     private boolean active = true;
 
+    // Default constructor
     public Stylist() {
     }
 
+    // ID
     public String getId() {
         return id;
     }
@@ -31,6 +38,7 @@ public class Stylist {
         this.id = id;
     }
 
+    // Name
     public String getName() {
         return name;
     }
@@ -39,6 +47,7 @@ public class Stylist {
         this.name = name;
     }
 
+    // Email
     public String getEmail() {
         return email;
     }
@@ -47,6 +56,7 @@ public class Stylist {
         this.email = email;
     }
 
+    // Phone
     public String getPhone() {
         return phone;
     }
@@ -55,6 +65,7 @@ public class Stylist {
         this.phone = phone;
     }
 
+    // Assigned services
     public List<String> getServiceIds() {
         return serviceIds;
     }
@@ -63,6 +74,18 @@ public class Stylist {
         this.serviceIds = serviceIds;
     }
 
+    // Weekly schedule
+    public List<WorkingDay> getWeeklySchedule() {
+        return weeklySchedule;
+    }
+
+    public void setWeeklySchedule(
+            List<WorkingDay> weeklySchedule) {
+
+        this.weeklySchedule = weeklySchedule;
+    }
+
+    // Active status
     public boolean isActive() {
         return active;
     }
