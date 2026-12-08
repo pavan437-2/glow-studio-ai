@@ -1,43 +1,100 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import api from '../services/api'
+import { useEffect, useState } from "react";
 
-export default function HomePage() {
+import { Link } from "react-router-dom";
 
-  const [backendStatus, setBackendStatus] =
-    useState('Checking backend...')
+import api from "../services/api";
 
-  useEffect(() => {
 
-    api.get('/health')
-      .then((response) => {
-        setBackendStatus(response.data.message)
-      })
-      .catch(() => {
-        setBackendStatus('Backend connection failed')
-      })
+function HomePage() {
 
-  }, [])
+    const [backendStatus, setBackendStatus] =
+        useState("Checking backend connection...");
 
-  return (
-    <div>
 
-      <h1>Welcome to Glow Studio</h1>
+    useEffect(() => {
 
-      <p>AI-powered salon booking assistant</p>
+        let cancelled = false;
 
-      <p>Server status: {backendStatus}</p>
+        async function checkBackend() {
 
-      <Link to="/book">Book Appointment</Link>
+            try {
 
-      <br />
+                const response = await api.get("/health");
 
-      <Link to="/chat">Chat with AI Assistant</Link>
+                if (!cancelled) {
 
-      <br />
+                    setBackendStatus(
+                        response.data.status === "UP"
+                            ? "Backend connected successfully"
+                            : "Backend is unavailable"
+                    );
+                }
 
-      <Link to="/admin">Admin Dashboard</Link>
+            } catch {
 
-    </div>
-  )
+                if (!cancelled) {
+
+                    setBackendStatus(
+                        "Unable to connect to backend"
+                    );
+                }
+            }
+        }
+
+        void checkBackend();
+
+        return () => {
+            cancelled = true;
+        };
+
+    }, []);
+
+
+    return (
+
+        <div className="home-page">
+
+            <h1>Welcome to Glow Studio</h1>
+
+            <p>
+                Your AI-powered salon booking assistant.
+            </p>
+
+            <p>
+                Explore our salon services, choose your
+                preferred stylist and book an appointment
+                at your convenient time.
+            </p>
+
+            <div style={{ margin: "24px 0" }}>
+
+                <Link
+                    to="/book"
+                    style={{
+                        display: "inline-block",
+                        padding: "14px 24px",
+                        background: "#7c3aed",
+                        color: "white",
+                        borderRadius: "8px",
+                        textDecoration: "none",
+                        fontWeight: 600
+                    }}
+                >
+                    Book an Appointment
+                </Link>
+
+            </div>
+
+            <div style={{ marginTop: "24px" }}>
+
+                <h3>System Status</h3>
+
+                <p>{backendStatus}</p>
+
+            </div>
+
+        </div>
+    );
 }
+
+export default HomePage;

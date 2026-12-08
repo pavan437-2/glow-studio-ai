@@ -2,29 +2,37 @@ import api from "./api";
 
 import type {
     Stylist,
-    StylistRequest,
+    StylistRequest
 } from "../types/stylist";
+
 
 // Get all stylists
 export async function getStylists(): Promise<Stylist[]> {
-    const response = await api.get<Stylist[]>("/stylists");
 
-    return response.data;
-}
-
-// Get active stylists
-export async function getActiveStylists(): Promise<Stylist[]> {
     const response = await api.get<Stylist[]>(
-        "/stylists/active"
+        "/stylists"
     );
 
     return response.data;
 }
 
+
+// Get only active stylists
+export async function getActiveStylists(): Promise<Stylist[]> {
+
+    const stylists = await getStylists();
+
+    return stylists.filter(
+        (stylist) => stylist.active
+    );
+}
+
+
 // Get stylist by ID
 export async function getStylistById(
     id: string
 ): Promise<Stylist> {
+
     const response = await api.get<Stylist>(
         `/stylists/${id}`
     );
@@ -32,46 +40,60 @@ export async function getStylistById(
     return response.data;
 }
 
-// Create stylist
+
+// Create a new stylist
 export async function createStylist(
-    stylist: StylistRequest
+    request: StylistRequest
 ): Promise<Stylist> {
+
     const response = await api.post<Stylist>(
         "/stylists",
-        stylist
+        request
     );
 
     return response.data;
 }
 
-// Update stylist
+
+// Update an existing stylist
 export async function updateStylist(
     id: string,
-    stylist: StylistRequest
+    request: StylistRequest
 ): Promise<Stylist> {
+
     const response = await api.put<Stylist>(
         `/stylists/${id}`,
-        stylist
+        request
     );
 
     return response.data;
 }
 
-// Deactivate stylist
+
+// Deactivate a stylist
 export async function deleteStylist(
     id: string
 ): Promise<void> {
-    await api.delete(`/stylists/${id}`);
+
+    await api.delete(
+        `/stylists/${id}`
+    );
 }
 
-// Get eligible stylists
+
+// Get stylists eligible for a selected service
 export async function getEligibleStylists(
-    serviceId: string
+    serviceId: string,
+    signal?: AbortSignal
 ): Promise<Stylist[]> {
+
     const response = await api.get<Stylist[]>(
         "/stylists/eligible",
         {
-            params: { serviceId },
+            params: {
+                serviceId
+            },
+            signal
         }
     );
 
