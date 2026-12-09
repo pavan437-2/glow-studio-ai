@@ -33,6 +33,7 @@ export interface BookingResponse {
     status: AppointmentStatus;
     source: BookingSource;
     message: string;
+    managementToken: string;
 }
 
 export interface BookingConflictResponse {

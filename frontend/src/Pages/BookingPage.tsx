@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 
 import axios from "axios";
 
@@ -11,48 +10,35 @@ import {
     UserRound,
     CheckCircle2,
     AlertCircle,
-    RefreshCw
+    RefreshCw,
+    Copy,
+    KeyRound,
 } from "lucide-react";
 
-import type {
-    SalonService
-} from "../types/service";
-
-import type {
-    Stylist
-} from "../types/stylist";
+import type { SalonService } from "../types/service";
+import type { Stylist } from "../types/stylist";
 
 import type {
     AvailableSlot,
-    AvailabilityResponse
+    AvailabilityResponse,
 } from "../types/availability";
 
 import type {
+    BookingRequest,
     BookingResponse,
-    BookingConflictResponse
+    BookingConflictResponse,
 } from "../types/appointment";
 
-import {
-    getActiveServices
-} from "../services/salonService";
-
-import {
-    getEligibleStylists
-} from "../services/stylistService";
-
-import {
-    getAvailability
-} from "../services/availabilityService";
-
-import {
-    createAppointment
-} from "../services/appointmentService";
+import { getActiveServices } from "../services/salonService";
+import { getEligibleStylists } from "../services/stylistService";
+import { getAvailability } from "../services/availabilityService";
+import { createAppointment } from "../services/appointmentService";
 
 import {
     getSalonDate,
     formatAppointmentDate,
     formatAppointmentTime,
-    formatPrice
+    formatPrice,
 } from "../utils/dateTime";
 
 import "./BookingPage.css";
@@ -61,42 +47,12 @@ const initialCustomer = {
     name: "",
     phone: "",
     email: "",
-    notes: ""
+    notes: "",
 };
-
-function getErrorMessage(error: unknown): string {
-
-    if (axios.isAxiosError(error)) {
-
-        if (!error.response) {
-
-            return "Unable to connect to the server.";
-        }
-
-        const data = error.response.data;
-
-        if (typeof data?.message === "string") {
-
-            return data.message;
-        }
-
-        if (error.response.status === 400) {
-
-            return "Please check the booking details.";
-        }
-
-        if (error.response.status === 404) {
-
-            return "The selected service or stylist was not found.";
-        }
-    }
-
-    return "Something went wrong. Please try again.";
-}
 
 export default function BookingPage() {
 
-    // Services and stylists
+    // Service and stylist data
 
     const [services, setServices] =
         useState<SalonService[]>([]);
@@ -104,16 +60,13 @@ export default function BookingPage() {
     const [stylists, setStylists] =
         useState<Stylist[]>([]);
 
-    const [serviceId, setServiceId] =
-        useState("");
+    // Selected service, stylist and date
 
-    const [stylistId, setStylistId] =
-        useState("");
+    const [serviceId, setServiceId] = useState("");
+    const [stylistId, setStylistId] = useState("");
+    const [date, setDate] = useState(getSalonDate());
 
-    // Date and availability
-
-    const [date, setDate] =
-        useState(getSalonDate());
+    // Availability and selected slot
 
     const [availability, setAvailability] =
         useState<AvailabilityResponse | null>(null);
@@ -140,25 +93,24 @@ export default function BookingPage() {
     const [submitting, setSubmitting] =
         useState(false);
 
-    // Error and confirmation states
+    // Error states
 
-    const [error, setError] =
-        useState("");
+    const [error, setError] = useState("");
+    const [serviceError, setServiceError] = useState("");
+    const [stylistError, setStylistError] = useState("");
+    const [slotError, setSlotError] = useState("");
 
-    const [serviceError, setServiceError] =
-        useState("");
-
-    const [stylistError, setStylistError] =
-        useState("");
-
-    const [slotError, setSlotError] =
-        useState("");
+    // Booking confirmation
 
     const [booking, setBooking] =
         useState<BookingResponse | null>(null);
 
-    const [refreshKey, setRefreshKey] =
-        useState(0);
+    const [uncertainBooking, setUncertainBooking] =
+        useState(false);
+
+    // Refresh controls
+
+    const [refreshKey, setRefreshKey] = useState(0);
 
     const [serviceRefreshKey, setServiceRefreshKey] =
         useState(0);
@@ -166,207 +118,232 @@ export default function BookingPage() {
     const [stylistRefreshKey, setStylistRefreshKey] =
         useState(0);
 
-    const [uncertainBooking, setUncertainBooking] =
+    // Copy credentials state
+
+    const [credentialsCopied, setCredentialsCopied] =
         useState(false);
 
+    // Find selected service and stylist
+
     const selectedService = services.find(
-        service => service.id === serviceId
+        (service) => service.id === serviceId
     );
 
     const selectedStylist = stylists.find(
-        stylist => stylist.id === stylistId
+        (stylist) => stylist.id === stylistId
     );
 
-    // 1. Load active services
+    // 1. Load active salon services
 
     useEffect(() => {
 
         let cancelled = false;
 
-        getActiveServices()
-            .then(data => {
+        async function loadServices() {
+
+            setLoadingServices(true);
+            setServiceError("");
+
+            try {
+
+                const data = await getActiveServices();
 
                 if (!cancelled) {
-
                     setServices(data);
                 }
-            })
-            .catch(error => {
+
+            } catch {
 
                 if (!cancelled) {
-
                     setServiceError(
-                        getErrorMessage(error)
+                        "Unable to load salon services."
                     );
                 }
-            })
-            .finally(() => {
+
+            } finally {
 
                 if (!cancelled) {
-
                     setLoadingServices(false);
                 }
-            });
+            }
+        }
+
+        void loadServices();
 
         return () => {
-
             cancelled = true;
         };
 
     }, [serviceRefreshKey]);
 
-    // 2. Load eligible stylists
+    // 2. Load eligible stylists when service changes
 
     useEffect(() => {
 
         if (!serviceId) {
-
             return;
         }
 
-        const controller =
-            new AbortController();
+        const controller = new AbortController();
 
-        getEligibleStylists(
-            serviceId,
-            controller.signal
-        )
-            .then(data => {
+        async function loadStylists() {
+
+            setLoadingStylists(true);
+            setStylistError("");
+
+            try {
+
+                const data = await getEligibleStylists(
+                    serviceId,
+                    controller.signal
+                );
 
                 if (!controller.signal.aborted) {
-
                     setStylists(data);
                 }
-            })
-            .catch(error => {
 
-                if (!controller.signal.aborted) {
+            } catch (err) {
 
-                    setStylistError(
-                        getErrorMessage(error)
-                    );
+                if (
+                    axios.isCancel(err) ||
+                    controller.signal.aborted
+                ) {
+                    return;
                 }
-            })
-            .finally(() => {
+
+                setStylistError(
+                    "Unable to load eligible stylists."
+                );
+
+            } finally {
 
                 if (!controller.signal.aborted) {
-
                     setLoadingStylists(false);
                 }
-            });
+            }
+        }
+
+        void loadStylists();
 
         return () => {
-
             controller.abort();
         };
 
     }, [serviceId, stylistRefreshKey]);
 
-    // 3. Load available slots
+    // 3. Load available appointment slots
 
     useEffect(() => {
 
         if (!serviceId || !stylistId || !date) {
-
             return;
         }
 
-        const controller =
-            new AbortController();
+        const controller = new AbortController();
 
-        getAvailability(
-            serviceId,
-            stylistId,
-            date,
-            controller.signal
-        )
-            .then(data => {
+        async function loadAvailability() {
+
+            setLoadingSlots(true);
+            setSlotError("");
+            setAvailability(null);
+            setSelectedSlot(null);
+
+            try {
+
+                const data = await getAvailability(
+                    serviceId,
+                    stylistId,
+                    date,
+                    controller.signal
+                );
 
                 if (!controller.signal.aborted) {
-
                     setAvailability(data);
                 }
-            })
-            .catch(error => {
 
-                if (!controller.signal.aborted) {
+            } catch (err) {
 
-                    setSlotError(
-                        getErrorMessage(error)
-                    );
+                if (
+                    axios.isCancel(err) ||
+                    controller.signal.aborted
+                ) {
+                    return;
                 }
-            })
-            .finally(() => {
+
+                setSlotError(
+                    "Unable to retrieve available slots."
+                );
+
+            } finally {
 
                 if (!controller.signal.aborted) {
-
                     setLoadingSlots(false);
                 }
-            });
+            }
+        }
+
+        void loadAvailability();
 
         return () => {
-
             controller.abort();
         };
 
-    }, [serviceId, stylistId, date, refreshKey]);
+    }, [
+        serviceId,
+        stylistId,
+        date,
+        refreshKey,
+    ]);
 
-    // Handle service selection
+    // 4. Handle service selection
 
     function handleServiceChange(id: string) {
 
         if (id === serviceId) {
-
             return;
         }
 
         setServiceId(id);
-
         setStylistId("");
         setStylists([]);
 
+        setLoadingStylists(true);
+        setLoadingSlots(false);
+
         setAvailability(null);
         setSelectedSlot(null);
-
-        setLoadingStylists(Boolean(id));
-        setLoadingSlots(false);
 
         setError("");
         setStylistError("");
         setSlotError("");
     }
 
-    // Handle stylist selection
+    // 5. Handle stylist selection
 
     function handleStylistChange(id: string) {
 
         if (id === stylistId) {
-
             return;
         }
 
         setStylistId(id);
-
         setAvailability(null);
         setSelectedSlot(null);
-
-        setLoadingSlots(Boolean(id && date));
+        setLoadingSlots(Boolean(date));
 
         setError("");
         setSlotError("");
     }
 
-    // Handle date selection
+    // 6. Handle date selection
 
     function handleDateChange(value: string) {
 
         if (value === date) {
-
             return;
         }
 
         setDate(value);
-
         setAvailability(null);
         setSelectedSlot(null);
 
@@ -378,180 +355,209 @@ export default function BookingPage() {
         setSlotError("");
     }
 
-    // Refresh availability manually
+    // 7. Refresh available slots
 
     function refreshAvailability() {
 
-        setAvailability(null);
         setSelectedSlot(null);
+        setAvailability(null);
 
-        setLoadingSlots(true);
+        setLoadingSlots(
+            Boolean(serviceId && stylistId && date)
+        );
 
         setError("");
         setSlotError("");
 
-        setRefreshKey(previous => previous + 1);
+        setRefreshKey((previous) => previous + 1);
     }
 
-    // Submit appointment
+    // 8. Submit appointment booking
+    // Updated to use SubmitEvent instead of FormEvent
 
     async function handleSubmit(
-        event: FormEvent<HTMLFormElement>
+        event: SubmitEvent<HTMLFormElement>
     ) {
 
         event.preventDefault();
 
         if (submitting || uncertainBooking) {
-
             return;
         }
 
         setError("");
 
-        if (
-            !serviceId ||
-            !stylistId ||
-            !selectedSlot ||
-            !availability
-        ) {
+        // Validate service selection
 
-            setError(
-                "Please select a service, stylist and time slot."
-            );
-
+        if (!serviceId) {
+            setError("Please select a service.");
             return;
         }
+
+        // Validate stylist selection
+
+        if (!stylistId) {
+            setError("Please select a stylist.");
+            return;
+        }
+
+        // Validate appointment time
+
+        if (!selectedSlot) {
+            setError(
+                "Please select an available appointment time."
+            );
+            return;
+        }
+
+        // Validate customer name
 
         if (!customer.name.trim()) {
-
             setError("Please enter your name.");
-
             return;
         }
 
-        if (
-            !/^[+]?[0-9]{10,15}$/.test(
-                customer.phone.trim()
-            )
-        ) {
+        // Validate customer phone number
 
+        const phone = customer.phone.trim();
+
+        if (!/^\+?[0-9]{10,15}$/.test(phone)) {
             setError(
                 "Please enter a valid phone number."
             );
+            return;
+        }
+
+        // Check whether selected time has passed
+
+        if (
+            new Date(selectedSlot.startTime).getTime()
+            <= Date.now()
+        ) {
+
+            refreshAvailability();
+
+            setError(
+                "The selected time has passed. " +
+                "Please select another slot."
+            );
 
             return;
         }
+
+        // Prepare booking request
+
+        const request: BookingRequest = {
+            customerName: customer.name.trim(),
+            customerPhone: phone,
+            customerEmail:
+                customer.email.trim() || undefined,
+            serviceId,
+            stylistId,
+            startTime: selectedSlot.startTime,
+            notes:
+                customer.notes.trim() || undefined,
+        };
 
         setSubmitting(true);
 
         try {
 
             const response =
-                await createAppointment({
-
-                    customerName:
-                        customer.name.trim(),
-
-                    customerPhone:
-                        customer.phone.trim(),
-
-                    customerEmail:
-                        customer.email.trim()
-                        || undefined,
-
-                    serviceId,
-
-                    stylistId,
-
-                    startTime:
-                        selectedSlot.startTime,
-
-                    notes:
-                        customer.notes.trim()
-                        || undefined
-                });
+                await createAppointment(request);
 
             setBooking(response);
+            setCredentialsCopied(false);
+            setUncertainBooking(false);
 
             window.scrollTo({
                 top: 0,
-                behavior: "smooth"
+                behavior: "smooth",
             });
 
-        } catch (error) {
+        } catch (err) {
 
-            if (
-                axios.isAxiosError<BookingConflictResponse>(
-                    error
-                ) &&
-                error.response?.status === 409 &&
-                error.response.data?.code ===
-                    "SLOT_UNAVAILABLE"
-            ) {
+            if (axios.isAxiosError(err)) {
 
-                const conflict =
-                    error.response.data;
+                // Handle concurrent booking conflict
 
-                setError(
-                    "That slot is no longer available. " +
-                    "Please select another available time."
-                );
+                if (err.response?.status === 409) {
 
-                setSelectedSlot(null);
+                    const conflict =
+                        err.response.data as BookingConflictResponse;
 
-                if (
-                    Array.isArray(
-                        conflict.availableSlots
-                    )
+                    setSelectedSlot(null);
+
+                    if (
+                        conflict?.code === "SLOT_UNAVAILABLE" &&
+                        conflict.serviceId === serviceId &&
+                        conflict.stylistId === stylistId &&
+                        conflict.date === date &&
+                        Array.isArray(conflict.availableSlots)
+                    ) {
+
+                        setAvailability((previous) => {
+
+                            if (!previous) {
+                                return previous;
+                            }
+
+                            return {
+                                ...previous,
+
+                                slots: conflict.availableSlots,
+
+                                message:
+                                    conflict.availableSlots.length > 0
+                                        ? "Available slots refreshed."
+                                        : "No available slots remaining.",
+                            };
+                        });
+
+                    } else {
+
+                        setRefreshKey(
+                            (previous) => previous + 1
+                        );
+                    }
+
+                    setError(
+                        "Someone may have booked this slot. " +
+                        "Please select another available time."
+                    );
+
+                } else if (
+                    !err.response ||
+                    err.response.status >= 500
                 ) {
 
-                    setAvailability(previous => {
+                    // Booking may have succeeded even if
+                    // the response was not received.
 
-                        if (!previous) {
+                    setUncertainBooking(true);
 
-                            return previous;
-                        }
-
-                        return {
-                            ...previous,
-                            slots: conflict.availableSlots,
-                            message:
-                                conflict.availableSlots.length
-                                ? "Availability refreshed."
-                                : "No available slots remaining."
-                        };
-                    });
+                    setError(
+                        "We could not verify your booking result. " +
+                        "Please contact the salon before trying again."
+                    );
 
                 } else {
 
-                    setAvailability(null);
-                    setLoadingSlots(true);
-
-                    setRefreshKey(
-                        previous => previous + 1
+                    setError(
+                        err.response.data?.message ||
+                        err.response.data?.detail ||
+                        "Unable to create appointment. " +
+                        "Please check your details."
                     );
                 }
 
-            } else if (
-                axios.isAxiosError(error) &&
-                (
-                    !error.response ||
-                    error.response.status >= 500
-                )
-            ) {
+            } else {
 
                 setUncertainBooking(true);
 
                 setError(
-                    "We could not verify whether your booking " +
-                    "was completed. Please contact the salon " +
-                    "before attempting another booking."
-                );
-
-            } else {
-
-                setError(
-                    getErrorMessage(error)
+                    "An unexpected error occurred. " +
+                    "Please verify your booking with the salon."
                 );
             }
 
@@ -561,7 +567,37 @@ export default function BookingPage() {
         }
     }
 
-    // Reset booking form
+    // 9. Copy appointment management credentials
+
+    async function copyBookingCredentials() {
+
+        if (!booking?.managementToken) {
+
+            window.alert(
+                "Management token is unavailable."
+            );
+
+            return;
+        }
+
+        try {
+
+            await navigator.clipboard.writeText(
+                `Appointment ID: ${booking.appointmentId}\n` +
+                `Management Token: ${booking.managementToken}`
+            );
+
+            setCredentialsCopied(true);
+
+        } catch {
+
+            window.alert(
+                "Unable to copy. Please save the credentials manually."
+            );
+        }
+    }
+
+    // 10. Reset page for a new appointment
 
     function startNewBooking() {
 
@@ -569,7 +605,6 @@ export default function BookingPage() {
 
         setServiceId("");
         setStylistId("");
-
         setStylists([]);
 
         setDate(getSalonDate());
@@ -579,145 +614,272 @@ export default function BookingPage() {
 
         setCustomer(initialCustomer);
 
+        setLoadingStylists(false);
+        setLoadingSlots(false);
+
         setError("");
         setStylistError("");
         setSlotError("");
 
-        setLoadingStylists(false);
-        setLoadingSlots(false);
-
         setUncertainBooking(false);
+        setCredentialsCopied(false);
+
+        setServiceRefreshKey(
+            (previous) => previous + 1
+        );
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth",
+        });
     }
 
-    // Booking confirmation screen
+    // 11. Booking confirmation screen
 
     if (booking) {
 
         return (
 
-            <main className="booking-page">
+            <div className="booking-page">
 
-                <section className="booking-confirmation">
+                <div className="booking-confirmation">
 
-                    <CheckCircle2
-                        size={64}
-                        className="confirmation-icon"
-                    />
+                    <div className="confirmation-icon">
+                        <CheckCircle2 size={64} />
+                    </div>
 
                     <h1>Booking Confirmed!</h1>
 
                     <p>
                         Thank you, {booking.customerName}.
-                        Your appointment has been booked.
+                        Your appointment has been
+                        successfully booked.
                     </p>
+
+                    {/* Appointment reference */}
 
                     <div className="booking-reference">
 
                         <span>Appointment reference</span>
 
-                        <strong>
+                        <strong
+                            style={{
+                                overflowWrap: "anywhere",
+                            }}
+                        >
                             {booking.appointmentId}
                         </strong>
 
                     </div>
 
+                    {/* Private management token */}
+
+                    <div className="booking-reference">
+
+                        <span>
+                            <KeyRound size={16} />
+                            {" "}Private management token
+                        </span>
+
+                        <strong
+                            style={{
+                                overflowWrap: "anywhere",
+                                userSelect: "all",
+                            }}
+                        >
+                            {booking.managementToken ||
+                                "Management token unavailable"}
+                        </strong>
+
+                        <button
+                            type="button"
+                            className="booking-secondary-button"
+                            onClick={copyBookingCredentials}
+                            disabled={!booking.managementToken}
+                        >
+
+                            {credentialsCopied ? (
+
+                                <>
+                                    <CheckCircle2 size={16} />
+                                    {" "}Credentials Copied
+                                </>
+
+                            ) : (
+
+                                <>
+                                    <Copy size={16} />
+                                    {" "}Copy Booking Credentials
+                                </>
+
+                            )}
+
+                        </button>
+
+                        {credentialsCopied && (
+
+                            <p
+                                className="booking-muted"
+                                role="status"
+                            >
+                                Booking credentials copied
+                                successfully.
+                            </p>
+
+                        )}
+
+                    </div>
+
+                    {/* Appointment details */}
+
                     <div className="confirmation-details">
 
-                        <div>
+                        <div className="summary-row">
+
                             <span>Service</span>
+
                             <strong>
                                 {booking.serviceName}
                             </strong>
+
                         </div>
 
-                        <div>
+                        <div className="summary-row">
+
                             <span>Stylist</span>
+
                             <strong>
                                 {booking.stylistName}
                             </strong>
+
                         </div>
 
-                        <div>
+                        <div className="summary-row">
+
                             <span>Date</span>
+
                             <strong>
                                 {formatAppointmentDate(
                                     booking.startTime
                                 )}
                             </strong>
+
                         </div>
 
-                        <div>
+                        <div className="summary-row">
+
                             <span>Time (IST)</span>
+
                             <strong>
                                 {formatAppointmentTime(
                                     booking.startTime
                                 )}
+
                                 {" - "}
+
                                 {formatAppointmentTime(
                                     booking.endTime
                                 )}
                             </strong>
+
                         </div>
 
-                        <div>
+                        <div className="summary-row">
+
                             <span>Duration</span>
+
                             <strong>
                                 {booking.durationMinutes}
                                 {" minutes"}
                             </strong>
+
                         </div>
 
-                        <div>
-                            <span>Total price</span>
+                        <div className="summary-row">
+
+                            <span>Price</span>
+
                             <strong>
-                                {formatPrice(
-                                    booking.price
-                                )}
+                                {formatPrice(booking.price)}
                             </strong>
+
                         </div>
 
-                        <div>
+                        <div className="summary-row">
+
                             <span>Status</span>
+
                             <strong className="confirmed-status">
                                 {booking.status}
                             </strong>
+
                         </div>
 
                     </div>
 
-                    <p className="booking-muted">
-                        Save your appointment reference
-                        for future booking management.
-                    </p>
+                    {/* Management credentials instructions */}
+
+                    <div className="booking-notice">
+
+                        <KeyRound size={20} />
+
+                        <p>
+                            Save your appointment ID and
+                            private management token.
+
+                            You will need both to cancel
+                            or reschedule your appointment.
+
+                            Keep your management token private.
+                        </p>
+
+                    </div>
+
+                    {!booking.managementToken && (
+
+                        <div className="booking-error">
+
+                            <AlertCircle size={18} />
+
+                            <span>
+                                Your booking was confirmed,
+                                but the management token
+                                was not returned. Please
+                                contact the salon.
+                            </span>
+
+                        </div>
+
+                    )}
 
                     <button
+                        type="button"
                         className="booking-primary-button"
                         onClick={startNewBooking}
                     >
                         Book Another Appointment
                     </button>
 
-                </section>
+                </div>
 
-            </main>
+            </div>
         );
     }
 
-    // Main booking form
+    // 12. Main booking page
 
     return (
 
-        <main className="booking-page">
+        <div className="booking-page">
 
             <header className="booking-header">
 
-                <Scissors size={36} />
-
-                <h1>Book Your Appointment</h1>
+                <h1>Book an Appointment</h1>
 
                 <p>
-                    Choose your service, preferred stylist
-                    and available appointment time.
+                    Choose your preferred service,
+                    stylist and available time at
+                    Glow Studio.
                 </p>
 
             </header>
@@ -725,76 +887,81 @@ export default function BookingPage() {
             <form onSubmit={handleSubmit}>
 
                 <fieldset
-                    disabled={
-                        submitting || uncertainBooking
-                    }
                     className="booking-fieldset"
+                    disabled={submitting || uncertainBooking}
                 >
 
                     <div className="booking-layout">
 
                         <div className="booking-main">
 
-                            {/* Service selection */}
+                            {/* Step 1: Select service */}
 
                             <section className="booking-card">
 
                                 <h2>
-                                    <Scissors size={20} />
-                                    1. Select Service
+                                    <Scissors size={22} />
+                                    {" "}1. Select a Service
                                 </h2>
 
                                 {loadingServices && (
-                                    <p>Loading services...</p>
+
+                                    <p className="booking-muted">
+                                        Loading services...
+                                    </p>
+
                                 )}
 
                                 {serviceError && (
-                                    <div>
-                                        <p className="booking-error">
-                                            {serviceError}
-                                        </p>
+
+                                    <div className="booking-error">
+
+                                        <p>{serviceError}</p>
 
                                         <button
                                             type="button"
                                             className="booking-secondary-button"
-                                            onClick={() => {
-                                                setServiceError("");
-                                                setLoadingServices(true);
+                                            onClick={() =>
                                                 setServiceRefreshKey(
-                                                    value => value + 1
-                                                );
-                                            }}
+                                                    (previous) =>
+                                                        previous + 1
+                                                )
+                                            }
                                         >
                                             Retry
                                         </button>
+
                                     </div>
+
                                 )}
 
                                 {!loadingServices &&
                                     !serviceError &&
                                     services.length === 0 && (
-                                        <p>
-                                            No services available.
-                                        </p>
-                                    )}
+
+                                    <p className="booking-muted">
+                                        No active services
+                                        are available.
+                                    </p>
+
+                                )}
 
                                 <div className="service-options">
 
-                                    {services.map(service => (
+                                    {services.map((service) => (
 
                                         <button
-                                            key={service.id}
                                             type="button"
+                                            key={service.id}
+                                            className={
+                                                `service-option ${
+                                                    serviceId === service.id
+                                                        ? "selected"
+                                                        : ""
+                                                }`
+                                            }
                                             aria-pressed={
                                                 serviceId === service.id
-                                            }
-                                            className={
-                                                "service-option " +
-                                                (
-                                                    serviceId === service.id
-                                                    ? "selected"
-                                                    : ""
-                                                )
                                             }
                                             onClick={() =>
                                                 handleServiceChange(
@@ -803,74 +970,83 @@ export default function BookingPage() {
                                             }
                                         >
 
-                                            <div>
+                                            <strong>
+                                                {service.name}
+                                            </strong>
 
-                                                <strong>
-                                                    {service.name}
-                                                </strong>
+                                            {service.description && (
 
                                                 <p>
                                                     {service.description}
                                                 </p>
 
-                                                <span>
-                                                    <Clock size={14} />
-                                                    {service.durationMinutes}
-                                                    {" min"}
-                                                </span>
+                                            )}
 
-                                            </div>
+                                            <span>
+                                                {service.durationMinutes}
+                                                {" minutes"}
+                                            </span>
 
                                             <strong>
-                                                {formatPrice(service.price)}
+                                                {formatPrice(
+                                                    service.price
+                                                )}
                                             </strong>
 
                                         </button>
+
                                     ))}
 
                                 </div>
 
                             </section>
 
-                            {/* Stylist selection */}
+                            {/* Step 2: Select stylist */}
 
                             <section className="booking-card">
 
                                 <h2>
-                                    <UserRound size={20} />
-                                    2. Select Stylist
+                                    <UserRound size={22} />
+                                    {" "}2. Select a Stylist
                                 </h2>
 
                                 {!serviceId && (
+
                                     <p className="booking-muted">
                                         Select a service first.
                                     </p>
+
                                 )}
 
                                 {loadingStylists && (
-                                    <p>Loading eligible stylists...</p>
+
+                                    <p className="booking-muted">
+                                        Loading eligible stylists...
+                                    </p>
+
                                 )}
 
                                 {stylistError && (
-                                    <div>
-                                        <p className="booking-error">
-                                            {stylistError}
-                                        </p>
+
+                                    <div className="booking-error">
+
+                                        <p>{stylistError}</p>
 
                                         <button
                                             type="button"
                                             className="booking-secondary-button"
-                                            onClick={() => {
-                                                setStylistError("");
-                                                setLoadingStylists(true);
+                                            onClick={() =>
                                                 setStylistRefreshKey(
-                                                    value => value + 1
-                                                );
-                                            }}
+                                                    (previous) =>
+                                                        previous + 1
+                                                )
+                                            }
                                         >
                                             Retry
                                         </button>
+
                                     </div>
+
                                 )}
 
                                 {serviceId &&
@@ -878,28 +1054,29 @@ export default function BookingPage() {
                                     !stylistError &&
                                     stylists.length === 0 && (
 
-                                        <p>
-                                            No eligible stylists available.
-                                        </p>
-                                    )}
+                                    <p className="booking-muted">
+                                        No stylists are available
+                                        for the selected service.
+                                    </p>
+
+                                )}
 
                                 <div className="stylist-options">
 
-                                    {stylists.map(stylist => (
+                                    {stylists.map((stylist) => (
 
                                         <button
-                                            key={stylist.id}
                                             type="button"
+                                            key={stylist.id}
+                                            className={
+                                                `stylist-option ${
+                                                    stylistId === stylist.id
+                                                        ? "selected"
+                                                        : ""
+                                                }`
+                                            }
                                             aria-pressed={
                                                 stylistId === stylist.id
-                                            }
-                                            className={
-                                                "stylist-option " +
-                                                (
-                                                    stylistId === stylist.id
-                                                    ? "selected"
-                                                    : ""
-                                                )
                                             }
                                             onClick={() =>
                                                 handleStylistChange(
@@ -909,7 +1086,11 @@ export default function BookingPage() {
                                         >
 
                                             <div className="stylist-avatar">
-                                                {stylist.name.charAt(0)}
+
+                                                {stylist.name
+                                                    .charAt(0)
+                                                    .toUpperCase()}
+
                                             </div>
 
                                             <strong>
@@ -917,25 +1098,26 @@ export default function BookingPage() {
                                             </strong>
 
                                         </button>
+
                                     ))}
 
                                 </div>
 
                             </section>
 
-                            {/* Date and time selection */}
+                            {/* Step 3: Select date and time */}
 
                             <section className="booking-card">
 
                                 <h2>
-                                    <CalendarDays size={20} />
-                                    3. Select Date and Time
+                                    <CalendarDays size={22} />
+                                    {" "}3. Select Date and Time
                                 </h2>
 
                                 <div className="booking-form-group">
 
                                     <label htmlFor="booking-date">
-                                        Appointment date
+                                        Appointment Date
                                     </label>
 
                                     <input
@@ -944,147 +1126,175 @@ export default function BookingPage() {
                                         value={date}
                                         min={getSalonDate()}
                                         max={getSalonDate(60)}
-                                        required
-                                        onChange={event =>
+                                        onChange={(event) =>
                                             handleDateChange(
                                                 event.target.value
                                             )
                                         }
+                                        disabled={!stylistId}
+                                        required
                                     />
 
                                 </div>
 
-                                <div className="slot-heading">
+                                {!stylistId && (
 
-                                    <h3>Available slots (IST)</h3>
+                                    <p className="booking-muted">
+                                        Select a stylist to view
+                                        available appointment times.
+                                    </p>
 
-                                    {serviceId &&
-                                        stylistId &&
-                                        date && (
+                                )}
+
+                                {loadingSlots && (
+
+                                    <p className="booking-muted">
+                                        Checking availability...
+                                    </p>
+
+                                )}
+
+                                {slotError && (
+
+                                    <div className="booking-error">
+
+                                        <p>{slotError}</p>
 
                                         <button
                                             type="button"
                                             className="booking-secondary-button"
-                                            disabled={loadingSlots}
                                             onClick={refreshAvailability}
                                         >
-                                            <RefreshCw size={15} />
-                                            Refresh
+                                            Retry
                                         </button>
-                                    )}
 
-                                </div>
+                                    </div>
 
-                                {!stylistId && (
-                                    <p className="booking-muted">
-                                        Select a stylist to view slots.
-                                    </p>
-                                )}
-
-                                {loadingSlots && (
-                                    <p>Checking availability...</p>
-                                )}
-
-                                {slotError && (
-                                    <p className="booking-error">
-                                        {slotError}
-                                    </p>
                                 )}
 
                                 {availability &&
-                                    availability.slots.length === 0 && (
+                                    !loadingSlots && (
 
-                                    <div className="booking-notice">
+                                    <>
 
-                                        <AlertCircle size={20} />
+                                        <div className="slot-heading">
 
-                                        <p>
-                                            {availability.message}
-                                            {" "}
-                                            Try another date or stylist.
-                                        </p>
+                                            <h3>
+                                                <Clock size={18} />
+                                                {" "}Available Times (IST)
+                                            </h3>
 
-                                    </div>
-                                )}
+                                            <button
+                                                type="button"
+                                                className="booking-secondary-button"
+                                                onClick={refreshAvailability}
+                                            >
+                                                <RefreshCw size={16} />
+                                                {" "}Refresh
+                                            </button>
 
-                                <div className="time-slots">
+                                        </div>
 
-                                    {availability?.slots.map(slot => (
+                                        {availability.slots.length === 0 ? (
 
-                                        <button
-                                            key={slot.startTime}
-                                            type="button"
-                                            aria-pressed={
-                                                selectedSlot?.startTime
-                                                === slot.startTime
-                                            }
-                                            className={
-                                                "time-slot " +
-                                                (
-                                                    selectedSlot?.startTime
-                                                    === slot.startTime
-                                                    ? "selected"
-                                                    : ""
-                                                )
-                                            }
-                                            onClick={() => {
+                                            <div className="booking-notice">
 
-                                                setSelectedSlot(slot);
-                                                setError("");
-                                            }}
-                                        >
+                                                {availability.message ||
+                                                    "No available slots. Please choose another date."}
 
-                                            {slot.localStartTime}
+                                            </div>
 
-                                        </button>
-                                    ))}
+                                        ) : (
 
-                                </div>
+                                            <div className="time-slots">
 
-                                {selectedSlot && (
+                                                {availability.slots.map(
+                                                    (slot) => (
 
-                                    <p className="selected-time">
+                                                    <button
+                                                        type="button"
+                                                        key={slot.startTime}
+                                                        className={
+                                                            `time-slot ${
+                                                                selectedSlot?.startTime ===
+                                                                slot.startTime
+                                                                    ? "selected"
+                                                                    : ""
+                                                            }`
+                                                        }
+                                                        aria-pressed={
+                                                            selectedSlot?.startTime ===
+                                                            slot.startTime
+                                                        }
+                                                        onClick={() => {
+                                                            setSelectedSlot(slot);
+                                                            setError("");
+                                                        }}
+                                                    >
 
-                                        Selected:
-                                        {" "}
-                                        {selectedSlot.localStartTime}
-                                        {" - "}
-                                        {selectedSlot.localEndTime}
-                                        {" IST"}
+                                                        {slot.localStartTime}
 
-                                    </p>
+                                                    </button>
+
+                                                ))}
+
+                                            </div>
+
+                                        )}
+
+                                        {selectedSlot && (
+
+                                            <p className="selected-time">
+
+                                                Selected time:{" "}
+
+                                                {selectedSlot.localStartTime}
+
+                                                {" - "}
+
+                                                {selectedSlot.localEndTime}
+
+                                                {" IST"}
+
+                                            </p>
+
+                                        )}
+
+                                    </>
+
                                 )}
 
                             </section>
 
-                            {/* Customer information */}
+                            {/* Step 4: Customer information */}
 
                             <section className="booking-card">
 
                                 <h2>
-                                    <UserRound size={20} />
-                                    4. Your Details
+                                    <UserRound size={22} />
+                                    {" "}4. Your Details
                                 </h2>
 
                                 <div className="booking-form-group">
 
                                     <label htmlFor="customer-name">
-                                        Full name *
+                                        Full Name *
                                     </label>
 
                                     <input
                                         id="customer-name"
                                         type="text"
-                                        autoComplete="name"
-                                        required
-                                        maxLength={100}
+                                        placeholder="Enter your full name"
                                         value={customer.name}
-                                        onChange={event =>
-                                            setCustomer(previous => ({
+                                        maxLength={100}
+                                        autoComplete="name"
+                                        onChange={(event) =>
+                                            setCustomer((previous) => ({
                                                 ...previous,
-                                                name: event.target.value
+                                                name: event.target.value,
                                             }))
                                         }
+                                        required
                                     />
 
                                 </div>
@@ -1092,22 +1302,23 @@ export default function BookingPage() {
                                 <div className="booking-form-group">
 
                                     <label htmlFor="customer-phone">
-                                        Phone number *
+                                        Phone Number *
                                     </label>
 
                                     <input
                                         id="customer-phone"
                                         type="tel"
-                                        autoComplete="tel"
-                                        required
-                                        maxLength={16}
+                                        placeholder="Enter your phone number"
                                         value={customer.phone}
-                                        onChange={event =>
-                                            setCustomer(previous => ({
+                                        maxLength={16}
+                                        autoComplete="tel"
+                                        onChange={(event) =>
+                                            setCustomer((previous) => ({
                                                 ...previous,
-                                                phone: event.target.value
+                                                phone: event.target.value,
                                             }))
                                         }
+                                        required
                                     />
 
                                 </div>
@@ -1115,19 +1326,20 @@ export default function BookingPage() {
                                 <div className="booking-form-group">
 
                                     <label htmlFor="customer-email">
-                                        Email (optional)
+                                        Email Address (Optional)
                                     </label>
 
                                     <input
                                         id="customer-email"
                                         type="email"
-                                        autoComplete="email"
-                                        maxLength={150}
+                                        placeholder="Enter your email address"
                                         value={customer.email}
-                                        onChange={event =>
-                                            setCustomer(previous => ({
+                                        maxLength={150}
+                                        autoComplete="email"
+                                        onChange={(event) =>
+                                            setCustomer((previous) => ({
                                                 ...previous,
-                                                email: event.target.value
+                                                email: event.target.value,
                                             }))
                                         }
                                     />
@@ -1137,19 +1349,19 @@ export default function BookingPage() {
                                 <div className="booking-form-group">
 
                                     <label htmlFor="customer-notes">
-                                        Additional notes (optional)
+                                        Additional Notes (Optional)
                                     </label>
 
                                     <textarea
                                         id="customer-notes"
-                                        rows={3}
+                                        placeholder="Any special requests?"
+                                        rows={4}
                                         maxLength={500}
-                                        placeholder="Any styling preferences?"
                                         value={customer.notes}
-                                        onChange={event =>
-                                            setCustomer(previous => ({
+                                        onChange={(event) =>
+                                            setCustomer((previous) => ({
                                                 ...previous,
-                                                notes: event.target.value
+                                                notes: event.target.value,
                                             }))
                                         }
                                     />
@@ -1164,122 +1376,137 @@ export default function BookingPage() {
 
                         <aside className="booking-summary">
 
-                            <section className="booking-card">
+                            <h2>Booking Summary</h2>
 
-                                <h2>Booking Summary</h2>
+                            <div className="summary-row">
 
-                                <div className="summary-row">
+                                <span>Service</span>
 
-                                    <span>Service</span>
+                                <strong>
+                                    {selectedService?.name ||
+                                        "Not selected"}
+                                </strong>
 
-                                    <strong>
-                                        {selectedService?.name
-                                            || "Not selected"}
-                                    </strong>
+                            </div>
 
-                                </div>
+                            <div className="summary-row">
 
-                                <div className="summary-row">
+                                <span>Stylist</span>
 
-                                    <span>Stylist</span>
+                                <strong>
+                                    {selectedStylist?.name ||
+                                        "Not selected"}
+                                </strong>
 
-                                    <strong>
-                                        {selectedStylist?.name
-                                            || "Not selected"}
-                                    </strong>
+                            </div>
 
-                                </div>
+                            <div className="summary-row">
 
-                                <div className="summary-row">
+                                <span>Date</span>
 
-                                    <span>Date</span>
+                                <strong>
+                                    {date || "Not selected"}
+                                </strong>
 
-                                    <strong>
-                                        {date || "Not selected"}
-                                    </strong>
+                            </div>
 
-                                </div>
+                            <div className="summary-row">
 
-                                <div className="summary-row">
+                                <span>Time (IST)</span>
 
-                                    <span>Time (IST)</span>
+                                <strong>
+                                    {selectedSlot
+                                        ? `${selectedSlot.localStartTime} - ${selectedSlot.localEndTime}`
+                                        : "Not selected"}
+                                </strong>
 
-                                    <strong>
-                                        {selectedSlot?.localStartTime
-                                            || "Not selected"}
-                                    </strong>
+                            </div>
 
-                                </div>
+                            <div className="summary-row">
 
-                                <div className="summary-row">
+                                <span>Duration</span>
 
-                                    <span>Duration</span>
+                                <strong>
+                                    {selectedService
+                                        ? `${
+                                            availability?.durationMinutes ??
+                                            selectedService.durationMinutes
+                                        } minutes`
+                                        : "Not selected"}
+                                </strong>
 
-                                    <strong>
-                                        {
-                                            availability?.durationMinutes
-                                            ?? selectedService?.durationMinutes
-                                            ?? 0
-                                        }
-                                        {" min"}
-                                    </strong>
+                            </div>
 
-                                </div>
+                            <div className="summary-total">
 
-                                <div className="summary-total">
+                                <span>Total Price</span>
 
-                                    <span>Total price</span>
+                                <strong>
+                                    {selectedService
+                                        ? formatPrice(
+                                            availability?.price ??
+                                            selectedService.price
+                                        )
+                                        : formatPrice(0)}
+                                </strong>
 
-                                    <strong>
-                                        {formatPrice(
-                                            availability?.price
-                                            ?? selectedService?.price
-                                            ?? 0
-                                        )}
-                                    </strong>
+                            </div>
 
-                                </div>
+                            {error && (
 
-                                {error && (
-
-                                    <div
-                                        className="booking-error"
-                                        role="alert"
-                                    >
-
-                                        <AlertCircle size={18} />
-
-                                        <span>{error}</span>
-
-                                    </div>
-                                )}
-
-                                <button
-                                    type="submit"
-                                    className="booking-primary-button"
-                                    disabled={
-                                        submitting ||
-                                        uncertainBooking ||
-                                        !selectedSlot ||
-                                        !customer.name.trim() ||
-                                        !customer.phone.trim()
-                                    }
+                                <div
+                                    className="booking-error"
+                                    role="alert"
                                 >
 
-                                    {submitting
-                                        ? "Confirming..."
-                                        : "Confirm Appointment"}
+                                    <AlertCircle size={18} />
 
-                                </button>
+                                    <span>{error}</span>
 
-                                <p className="booking-muted">
+                                </div>
 
-                                    Your appointment is confirmed
-                                    only after successful booking.
+                            )}
 
-                                </p>
+                            {uncertainBooking && (
 
-                            </section>
+                                <div className="booking-notice">
+
+                                    Please contact the salon
+                                    to verify whether your
+                                    appointment was created
+                                    before booking again.
+
+                                </div>
+
+                            )}
+
+                            <button
+                                type="submit"
+                                className="booking-primary-button"
+                                disabled={
+                                    submitting ||
+                                    uncertainBooking ||
+                                    loadingSlots ||
+                                    !serviceId ||
+                                    !stylistId ||
+                                    !selectedSlot
+                                }
+                            >
+
+                                {submitting
+                                    ? "Confirming Appointment..."
+                                    : "Confirm Appointment"}
+
+                            </button>
+
+                            <p className="booking-muted">
+
+                                Your appointment is confirmed
+                                only after the backend
+                                successfully reserves your
+                                selected time.
+
+                            </p>
 
                         </aside>
 
@@ -1289,6 +1516,6 @@ export default function BookingPage() {
 
             </form>
 
-        </main>
+        </div>
     );
 }
