@@ -3,6 +3,7 @@ package com.glowstudio.backend.service;
 import com.glowstudio.backend.dto.AvailableSlot;
 import com.glowstudio.backend.dto.AvailabilityResponse;
 
+import com.glowstudio.backend.model.Appointment;
 import com.glowstudio.backend.model.BreakPeriod;
 import com.glowstudio.backend.model.SalonService;
 import com.glowstudio.backend.model.Stylist;
@@ -24,12 +25,12 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 
 import java.time.format.DateTimeFormatter;
-
 import java.time.temporal.ChronoUnit;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -54,26 +55,86 @@ public class AvailabilityManager {
     private final HolidayManager holidayManager;
 
     public AvailabilityManager(
+
             SalonServiceRepository serviceRepository,
+
             StylistRepository stylistRepository,
+
             SlotReservationRepository reservationRepository,
+
             HolidayManager holidayManager) {
 
         this.serviceRepository = serviceRepository;
+
         this.stylistRepository = stylistRepository;
+
         this.reservationRepository = reservationRepository;
+
         this.holidayManager = holidayManager;
     }
 
+    // 1. Availability for new appointments
+
     public AvailabilityResponse getAvailability(
+
             String serviceId,
+
             String stylistId,
+
             LocalDate date) {
 
-        // 1. Validate requested date
+        return calculateAvailability(
+                serviceId,
+                stylistId,
+                date,
+                null,
+                null
+        );
+    }
+
+    // 2. Availability for rescheduling existing appointments
+
+    public List<AvailableSlot> getRescheduleSlots(
+
+            Appointment appointment,
+
+            LocalDate date) {
+
+        return calculateAvailability(
+
+                appointment.getServiceId(),
+
+                appointment.getStylistId(),
+
+                date,
+
+                appointment.getId(),
+
+                appointment.getDurationMinutes()
+
+        ).slots();
+    }
+
+    // 3. Common availability calculation
+
+    private AvailabilityResponse calculateAvailability(
+
+            String serviceId,
+
+            String stylistId,
+
+            LocalDate date,
+
+            String excludedAppointmentId,
+
+            Integer durationOverride) {
+
+        // Validate requested date
+
         validateDate(date);
 
-        // 2. Find selected service
+        // Find selected service
+
         SalonService service = serviceRepository
                 .findById(serviceId)
                 .orElseThrow(() ->
@@ -91,7 +152,8 @@ public class AvailabilityManager {
             );
         }
 
-        // 3. Find selected stylist
+        // Find selected stylist
+
         Stylist stylist = stylistRepository
                 .findById(stylistId)
                 .orElseThrow(() ->
@@ -109,7 +171,8 @@ public class AvailabilityManager {
             );
         }
 
-        // 4. Check stylist service eligibility
+        // Check stylist service eligibility
+
         if (stylist.getServiceIds() == null
                 || !stylist.getServiceIds()
                         .contains(serviceId)) {
@@ -120,8 +183,12 @@ public class AvailabilityManager {
             );
         }
 
-        // 5. Validate service duration
-        int duration = service.getDurationMinutes();
+        // Determine service duration
+        // Preserve original duration during rescheduling
+
+        int duration = durationOverride != null
+                ? durationOverride
+                : service.getDurationMinutes();
 
         if (duration <= 0
                 || duration % SLOT_INTERVAL != 0) {
@@ -132,19 +199,22 @@ public class AvailabilityManager {
             );
         }
 
-        // 6. Check holidays
+        // Check holidays
+
         if (holidayManager.isHoliday(stylistId, date)) {
 
             return buildResponse(
                     service,
                     stylist,
                     date,
+                    duration,
                     "Stylist or salon is on holiday",
                     List.of()
             );
         }
 
-        // 7. Check whether schedule exists
+        // Check whether weekly schedule exists
+
         List<WorkingDay> weeklySchedule =
                 stylist.getWeeklySchedule();
 
@@ -155,12 +225,14 @@ public class AvailabilityManager {
                     service,
                     stylist,
                     date,
+                    duration,
                     "Stylist schedule is not configured",
                     List.of()
             );
         }
 
-        // 8. Find schedule for requested weekday
+        // Find schedule for requested weekday
+
         WorkingDay workingDay = weeklySchedule
                 .stream()
                 .filter(day ->
@@ -178,12 +250,14 @@ public class AvailabilityManager {
                     service,
                     stylist,
                     date,
+                    duration,
                     "Stylist has a weekly off",
                     List.of()
             );
         }
 
-        // 9. Convert working hours to local date-time
+        // Convert working hours to local date-time
+
         LocalDateTime workStart = date.atTime(
                 LocalTime.parse(
                         workingDay.startTime()
@@ -196,7 +270,8 @@ public class AvailabilityManager {
                 )
         );
 
-        // 10. Calculate UTC boundaries for requested date
+        // Calculate UTC boundaries for requested date
+
         Instant dayStart = date
                 .atStartOfDay(SALON_ZONE)
                 .toInstant();
@@ -206,15 +281,24 @@ public class AvailabilityManager {
                 .atStartOfDay(SALON_ZONE)
                 .toInstant();
 
-        // 11. Retrieve all occupied reservation units
+        // Retrieve occupied reservation units
+        // Ignore own reservations during rescheduling
+
         Set<Instant> occupiedSlots =
                 reservationRepository
                     .findByStylistIdAndSlotStartGreaterThanEqualAndSlotStartLessThan(
-                        stylistId,
-                        dayStart,
-                        dayEnd
+                            stylistId,
+                            dayStart,
+                            dayEnd
                     )
                     .stream()
+                    .filter(reservation ->
+                            excludedAppointmentId == null
+                            || !Objects.equals(
+                                    reservation.getAppointmentId(),
+                                    excludedAppointmentId
+                            )
+                    )
                     .map(SlotReservation::getSlotStart)
                     .collect(Collectors.toSet());
 
@@ -223,7 +307,8 @@ public class AvailabilityManager {
 
         Instant now = Instant.now();
 
-        // 12. Generate candidate appointment slots
+        // Generate candidate appointment slots
+
         LocalDateTime candidateStart = workStart;
 
         while (!candidateStart
@@ -242,10 +327,12 @@ public class AvailabilityManager {
                     .toInstant();
 
             // Skip past appointment times
+
             boolean isFuture =
                     startInstant.isAfter(now);
 
             // Check break overlap
+
             boolean overlapsBreak =
                     overlapsAnyBreak(
                             candidateStart,
@@ -255,12 +342,15 @@ public class AvailabilityManager {
                     );
 
             // Check existing reservation overlap
+
             boolean overlapsBooking =
                     hasOccupiedSlot(
                             startInstant,
                             endInstant,
                             occupiedSlots
                     );
+
+            // Add slot only when all conditions are satisfied
 
             if (isFuture
                     && !overlapsBreak
@@ -279,24 +369,29 @@ public class AvailabilityManager {
             }
 
             // Move to next 15-minute start time
+
             candidateStart = candidateStart
                     .plusMinutes(SLOT_INTERVAL);
         }
 
         String message = availableSlots.isEmpty()
+
                 ? "No available slots for selected date"
+
                 : "Available slots retrieved successfully";
 
         return buildResponse(
                 service,
                 stylist,
                 date,
+                duration,
                 message,
                 availableSlots
         );
     }
 
-    // Validate booking date
+    // 4. Validate booking date
+
     private void validateDate(LocalDate date) {
 
         LocalDate today = LocalDate.now(SALON_ZONE);
@@ -319,14 +414,20 @@ public class AvailabilityManager {
         }
     }
 
-    // Check if appointment overlaps any break
+    // 5. Check if appointment overlaps any break
+
     private boolean overlapsAnyBreak(
+
             LocalDateTime appointmentStart,
+
             LocalDateTime appointmentEnd,
+
             LocalDate date,
+
             List<BreakPeriod> breaks) {
 
         if (breaks == null || breaks.isEmpty()) {
+
             return false;
         }
 
@@ -354,10 +455,14 @@ public class AvailabilityManager {
         return false;
     }
 
-    // Check all 15-minute units of an appointment
+    // 6. Check all 15-minute reservation units
+
     private boolean hasOccupiedSlot(
+
             Instant start,
+
             Instant end,
+
             Set<Instant> occupiedSlots) {
 
         Instant current = start;
@@ -365,6 +470,7 @@ public class AvailabilityManager {
         while (current.isBefore(end)) {
 
             if (occupiedSlots.contains(current)) {
+
                 return true;
             }
 
@@ -377,24 +483,42 @@ public class AvailabilityManager {
         return false;
     }
 
-    // Build consistent API response
+    // 7. Build consistent availability response
+
     private AvailabilityResponse buildResponse(
+
             SalonService service,
+
             Stylist stylist,
+
             LocalDate date,
+
+            int duration,
+
             String message,
+
             List<AvailableSlot> slots) {
 
         return new AvailabilityResponse(
+
                 service.getId(),
+
                 service.getName(),
+
                 stylist.getId(),
+
                 stylist.getName(),
+
                 date.toString(),
+
                 SALON_ZONE.getId(),
-                service.getDurationMinutes(),
+
+                duration,
+
                 service.getPrice(),
+
                 message,
+
                 slots
         );
     }

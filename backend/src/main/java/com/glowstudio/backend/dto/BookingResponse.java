@@ -9,56 +9,39 @@ import java.time.Instant;
 
 public record BookingResponse(
 
-    String appointmentId,
-
-    String customerName,
-
-    String serviceName,
-
-    String stylistName,
-
-    Instant startTime,
-
-    Instant endTime,
-
-    int durationMinutes,
-
-    BigDecimal price,
-
-    AppointmentStatus status,
-
-    BookingSource source,
-
-    String message
+        String appointmentId,
+        String customerName,
+        String serviceName,
+        String stylistName,
+        Instant startTime,
+        Instant endTime,
+        int durationMinutes,
+        BigDecimal price,
+        AppointmentStatus status,
+        BookingSource source,
+        String message,
+        String managementToken
 
 ) {
 
     public static BookingResponse from(
-            Appointment appointment) {
+            Appointment appointment,
+            String managementToken) {
 
         return new BookingResponse(
 
                 appointment.getId(),
-
                 appointment.getCustomerName(),
-
                 appointment.getServiceName(),
-
                 appointment.getStylistName(),
-
                 appointment.getStartTime(),
-
                 appointment.getEndTime(),
-
                 appointment.getDurationMinutes(),
-
                 appointment.getPrice(),
-
                 appointment.getStatus(),
-
                 appointment.getSource(),
-
-                "Appointment booked successfully"
+                "Appointment booked successfully",
+                managementToken
         );
     }
 }

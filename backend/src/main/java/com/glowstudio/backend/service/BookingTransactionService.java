@@ -29,195 +29,169 @@ import java.util.UUID;
 @Service
 public class BookingTransactionService {
 
-    private final AvailabilityManager availabilityManager;
+        private final AvailabilityManager availabilityManager;
 
-    private final AppointmentRepository appointmentRepository;
+        private final AppointmentRepository appointmentRepository;
 
-    private final SlotReservationRepository reservationRepository;
+        private final SlotReservationRepository reservationRepository;
 
-    public BookingTransactionService(
+        private final BookingTokenService bookingTokenService;
 
-            AvailabilityManager availabilityManager,
+        public BookingTransactionService(
 
-            AppointmentRepository appointmentRepository,
+                        AvailabilityManager availabilityManager,
 
-            SlotReservationRepository reservationRepository) {
+                        AppointmentRepository appointmentRepository,
 
-        this.availabilityManager =
-                availabilityManager;
+                        SlotReservationRepository reservationRepository,
 
-        this.appointmentRepository =
-                appointmentRepository;
+                        BookingTokenService bookingTokenService) {
 
-        this.reservationRepository =
-                reservationRepository;
-    }
+                this.availabilityManager = availabilityManager;
 
-    @Transactional
-    public BookingResponse createBooking(
+                this.appointmentRepository = appointmentRepository;
 
-            BookingRequest request,
+                this.reservationRepository = reservationRepository;
 
-            BookingSource source) {
-
-        // 1. Convert requested time to salon date
-
-        LocalDate date = request.startTime()
-                .atZone(
-                    AvailabilityManager.SALON_ZONE
-                )
-                .toLocalDate();
-
-        // 2. Revalidate current availability
-
-        AvailabilityResponse availability =
-                availabilityManager.getAvailability(
-
-                    request.serviceId(),
-
-                    request.stylistId(),
-
-                    date
-                );
-
-        // 3. Find exact requested slot
-
-        AvailableSlot selectedSlot =
-                availability.slots()
-                    .stream()
-                    .filter(slot ->
-                        slot.startTime().equals(
-                            request.startTime()
-                        )
-                    )
-                    .findFirst()
-                    .orElseThrow(() ->
-                        new BookingConflictException(
-                            request
-                        )
-                    );
-
-        // 4. Generate appointment ID
-
-        String appointmentId =
-                UUID.randomUUID().toString();
-
-        Instant now = Instant.now();
-
-        // 5. Create appointment document
-
-        Appointment appointment =
-                new Appointment();
-
-        appointment.setId(appointmentId);
-
-        appointment.setCustomerName(
-                request.customerName().trim()
-        );
-
-        appointment.setCustomerPhone(
-                request.customerPhone().trim()
-        );
-
-        appointment.setCustomerEmail(
-                request.customerEmail()
-        );
-
-        appointment.setServiceId(
-                availability.serviceId()
-        );
-
-        appointment.setServiceName(
-                availability.serviceName()
-        );
-
-        appointment.setStylistId(
-                availability.stylistId()
-        );
-
-        appointment.setStylistName(
-                availability.stylistName()
-        );
-
-        appointment.setDurationMinutes(
-                availability.durationMinutes()
-        );
-
-        appointment.setPrice(
-                availability.price()
-        );
-
-        appointment.setStartTime(
-                selectedSlot.startTime()
-        );
-
-        appointment.setEndTime(
-                selectedSlot.endTime()
-        );
-
-        appointment.setStatus(
-                AppointmentStatus.CONFIRMED
-        );
-
-        appointment.setSource(source);
-
-        appointment.setNotes(request.notes());
-
-        appointment.setCreatedAt(now);
-
-        appointment.setUpdatedAt(now);
-
-        // 6. Generate all reservation units
-
-        List<SlotReservation> reservations =
-                new ArrayList<>();
-
-        Instant current =
-                selectedSlot.startTime();
-
-        while (
-            current.isBefore(
-                selectedSlot.endTime()
-            )
-        ) {
-
-            SlotReservation reservation =
-                    new SlotReservation(
-
-                        appointmentId,
-
-                        availability.stylistId(),
-
-                        current
-                    );
-
-            reservations.add(reservation);
-
-            current = current.plus(
-
-                    AvailabilityManager.SLOT_INTERVAL,
-
-                    ChronoUnit.MINUTES
-            );
+                this.bookingTokenService = bookingTokenService;
         }
 
-        // 7. Insert all reservations
+        @Transactional
+        public BookingResponse createBooking(
 
-        reservationRepository.insert(
-                reservations
-        );
+                        BookingRequest request,
 
-        // 8. Insert appointment
+                        BookingSource source) {
 
-        Appointment savedAppointment =
-                appointmentRepository.insert(
-                    appointment
-                );
+                // 1. Convert requested time to salon date
 
-        // 9. Build confirmation response
+                LocalDate date = request.startTime()
+                                .atZone(
+                                                AvailabilityManager.SALON_ZONE)
+                                .toLocalDate();
 
-        return BookingResponse.from(
-                savedAppointment
-        );
-    }
+                // 2. Revalidate current availability
+
+                AvailabilityResponse availability = availabilityManager.getAvailability(
+
+                                request.serviceId(),
+
+                                request.stylistId(),
+
+                                date);
+
+                // 3. Find exact requested slot
+
+                AvailableSlot selectedSlot = availability.slots()
+                                .stream()
+                                .filter(slot -> slot.startTime().equals(
+                                                request.startTime()))
+                                .findFirst()
+                                .orElseThrow(() -> new BookingConflictException(
+                                                request));
+
+                // 4. Generate appointment ID
+
+                String appointmentId = UUID.randomUUID().toString();
+
+                Instant now = Instant.now();
+
+                // 5. Create appointment document
+
+                Appointment appointment = new Appointment();
+
+                appointment.setId(appointmentId);
+
+                appointment.setCustomerName(
+                                request.customerName().trim());
+
+                appointment.setCustomerPhone(
+                                request.customerPhone().trim());
+
+                appointment.setCustomerEmail(
+                                request.customerEmail());
+
+                appointment.setServiceId(
+                                availability.serviceId());
+
+                appointment.setServiceName(
+                                availability.serviceName());
+
+                appointment.setStylistId(
+                                availability.stylistId());
+
+                appointment.setStylistName(
+                                availability.stylistName());
+
+                appointment.setDurationMinutes(
+                                availability.durationMinutes());
+
+                appointment.setPrice(
+                                availability.price());
+
+                appointment.setStartTime(
+                                selectedSlot.startTime());
+
+                appointment.setEndTime(
+                                selectedSlot.endTime());
+
+                appointment.setStatus(
+                                AppointmentStatus.CONFIRMED);
+
+                appointment.setSource(source);
+
+                appointment.setNotes(request.notes());
+
+                appointment.setCreatedAt(now);
+
+                appointment.setUpdatedAt(now);
+
+                String managementToken = bookingTokenService.generateToken();
+
+                appointment.setManagementTokenHash(
+                                bookingTokenService.hashToken(
+                                                managementToken));
+
+                // 6. Generate all reservation units
+
+                List<SlotReservation> reservations = new ArrayList<>();
+
+                Instant current = selectedSlot.startTime();
+
+                while (current.isBefore(
+                                selectedSlot.endTime())) {
+
+                        SlotReservation reservation = new SlotReservation(
+
+                                        appointmentId,
+
+                                        availability.stylistId(),
+
+                                        current);
+
+                        reservations.add(reservation);
+
+                        current = current.plus(
+
+                                        AvailabilityManager.SLOT_INTERVAL,
+
+                                        ChronoUnit.MINUTES);
+                }
+
+                // 7. Insert all reservations
+
+                reservationRepository.insert(
+                                reservations);
+
+                // 8. Insert appointment
+
+                Appointment savedAppointment = appointmentRepository.insert(
+                                appointment);
+
+                // 9. Build confirmation response
+
+                return BookingResponse.from(
+                                savedAppointment,
+                                managementToken);
+        }
 }

@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.core.mapping.FieldType;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Document(collection = "appointments")
 public class Appointment {
@@ -46,6 +47,9 @@ public class Appointment {
     private Instant createdAt;
 
     private Instant updatedAt;
+
+    @JsonIgnore
+    private String managementTokenHash;
 
     public Appointment() {
     }
@@ -185,4 +189,16 @@ public class Appointment {
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
     }
+
+    public String getManagementTokenHash() {
+
+        return managementTokenHash;
+    }
+
+    public void setManagementTokenHash(
+            String managementTokenHash) {
+
+        this.managementTokenHash = managementTokenHash;
+    }
+
 }
