@@ -1,10 +1,25 @@
 package com.glowstudio.backend.ai.tool;
 
 import com.glowstudio.backend.model.PendingAction;
+import com.glowstudio.backend.model.VerifiedAppointment;
 
 public class ToolExecutionContext {
 
     private PendingAction pendingAction;
+
+    private final VerifiedAppointment verifiedAppointment;
+
+    public ToolExecutionContext() {
+
+        this(null);
+    }
+
+    public ToolExecutionContext(
+            VerifiedAppointment verifiedAppointment
+    ) {
+
+        this.verifiedAppointment = verifiedAppointment;
+    }
 
     public PendingAction getPendingAction() {
 
@@ -21,5 +36,15 @@ public class ToolExecutionContext {
     public boolean hasPendingAction() {
 
         return pendingAction != null;
+    }
+
+    public VerifiedAppointment getVerifiedAppointment() {
+
+        return verifiedAppointment;
+    }
+
+    public boolean hasVerifiedAppointment() {
+
+        return verifiedAppointment != null;
     }
 }

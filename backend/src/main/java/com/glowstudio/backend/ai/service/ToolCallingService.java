@@ -9,8 +9,11 @@ import com.glowstudio.backend.ai.tool.ToolExecutionContext;
 
 import com.glowstudio.backend.model.ChatMessage;
 import com.glowstudio.backend.model.PendingAction;
+import com.glowstudio.backend.model.VerifiedAppointment;
 
 import org.springframework.stereotype.Service;
+
+import java.time.Instant;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -73,25 +76,63 @@ public class ToolCallingService {
     public ToolChatResult chat(String message) {
 
         return chat(
+
                 List.of(),
+
                 message,
-                false
+
+                false,
+
+                null
         );
     }
 
     // Persistent conversation method.
-    // Used by ChatSessionManager.
     // Booking preparation is allowed.
+    // No verified appointment context is provided.
 
     public ToolChatResult chat(
+
             List<ChatMessage> history,
+
             String message
+
     ) {
 
         return chat(
+
                 history,
+
                 message,
-                true
+
+                true,
+
+                null
+        );
+    }
+
+    // Persistent conversation with verified appointment access.
+    // Supports booking, cancellation and rescheduling preparation.
+
+    public ToolChatResult chat(
+
+            List<ChatMessage> history,
+
+            String message,
+
+            VerifiedAppointment verifiedAppointment
+
+    ) {
+
+        return chat(
+
+                history,
+
+                message,
+
+                true,
+
+                verifiedAppointment
         );
     }
 
@@ -103,15 +144,38 @@ public class ToolCallingService {
 
             String message,
 
-            boolean allowPendingActions
+            boolean allowPendingActions,
+
+            VerifiedAppointment verifiedAppointment
 
     ) {
 
+        // Check whether the verified appointment context
+        // is present and has not expired.
+
+        boolean appointmentVerified =
+
+                verifiedAppointment != null
+
+                && verifiedAppointment.expiresAt()
+                        .isAfter(Instant.now());
+
         // Create a separate execution context for each request.
+        // Expired verification is not passed into the tools.
 
         ToolExecutionContext context =
+
                 allowPendingActions
-                        ? new ToolExecutionContext()
+
+                        ? new ToolExecutionContext(
+
+                                appointmentVerified
+
+                                        ? verifiedAppointment
+
+                                        : null
+                        )
+
                         : null;
 
         List<Map<String, Object>> contents =
@@ -191,12 +255,19 @@ public class ToolCallingService {
                     contents
             );
 
-            // Select tools based on the execution mode.
+            // Select tools based on the execution mode
+            // and verified appointment access.
 
             request.put(
+
                     "tools",
+
                     allowPendingActions
-                            ? BookingToolDefinitions.getSessionTools()
+
+                            ? BookingToolDefinitions.getSessionTools(
+                                    appointmentVerified
+                            )
+
                             : BookingToolDefinitions.getTools()
             );
 
@@ -313,20 +384,44 @@ public class ToolCallingService {
 
                 executedTools.add(toolName);
 
-                // If an appointment has been prepared,
+                // If an appointment action has been prepared,
                 // stop the Gemini tool-calling loop immediately.
+                //
+                // Return a deterministic response based on
+                // the prepared action type.
 
                 if (context != null
+
                         && context.hasPendingAction()) {
+
+                    PendingAction action =
+                            context.getPendingAction();
+
+                    String reply = switch (action.type()) {
+
+                        case CREATE_BOOKING ->
+
+                                "Your appointment details are ready. "
+                                        + "Please review and confirm your booking.";
+
+                        case CANCEL_BOOKING ->
+
+                                "Your cancellation request is ready. "
+                                        + "Please review and confirm the cancellation.";
+
+                        case RESCHEDULE_BOOKING ->
+
+                                "Your new appointment time is ready. "
+                                        + "Please review and confirm the rescheduling.";
+                    };
 
                     return new ToolChatResult(
 
-                            "Your appointment details are ready. "
-                                    + "Please review and confirm your booking.",
+                            reply,
 
                             List.copyOf(executedTools),
 
-                            context.getPendingAction()
+                            action
                     );
                 }
 

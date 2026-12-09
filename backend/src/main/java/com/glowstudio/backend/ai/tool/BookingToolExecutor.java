@@ -1,12 +1,15 @@
 package com.glowstudio.backend.ai.tool;
 
 import com.glowstudio.backend.ai.service.PendingActionManager;
+import com.glowstudio.backend.ai.service.AppointmentActionPreparationService;
 
 import com.glowstudio.backend.dto.AvailabilityResponse;
 import com.glowstudio.backend.dto.BookingRequest;
 
 import com.glowstudio.backend.model.PendingAction;
 import com.glowstudio.backend.model.SalonService;
+import com.glowstudio.backend.model.Appointment;
+import com.glowstudio.backend.model.VerifiedAppointment;
 
 import com.glowstudio.backend.service.SalonServiceManager;
 import com.glowstudio.backend.service.StylistManager;
@@ -34,6 +37,9 @@ public class BookingToolExecutor {
 
     private final PendingActionManager pendingActionManager;
 
+    private final AppointmentActionPreparationService
+            appointmentActionPreparationService;
+
     public BookingToolExecutor(
 
             SalonServiceManager salonServiceManager,
@@ -42,7 +48,10 @@ public class BookingToolExecutor {
 
             AvailabilityManager availabilityManager,
 
-            PendingActionManager pendingActionManager
+            PendingActionManager pendingActionManager,
+
+            AppointmentActionPreparationService
+                    appointmentActionPreparationService
 
     ) {
 
@@ -53,6 +62,9 @@ public class BookingToolExecutor {
         this.availabilityManager = availabilityManager;
 
         this.pendingActionManager = pendingActionManager;
+
+        this.appointmentActionPreparationService =
+                appointmentActionPreparationService;
     }
 
     // Existing read-only tool execution method.
@@ -123,7 +135,8 @@ public class BookingToolExecutor {
         }
     }
 
-    // New session-based tool execution method.
+    // Session-based tool execution method.
+    // Supports booking, cancellation and rescheduling preparation.
 
     public Map<String, Object> execute(
 
@@ -135,70 +148,101 @@ public class BookingToolExecutor {
 
     ) {
 
-        // Existing read-only tools continue using
-        // the original execution method.
+        if (toolName == null || toolName.isBlank()) {
 
-        if (!"prepare_booking".equals(toolName)) {
-
-            return execute(toolName, arguments);
+            return error("Tool name is required");
         }
 
-        // Booking preparation requires a chat context.
+        Map<String, Object> safeArguments =
+                arguments == null
 
-        if (context == null) {
+                        ? Map.of()
 
-            return error(
-                    "Booking preparation requires a valid chat session"
-            );
-        }
-
-        // Prevent multiple pending actions in one request.
-
-        if (context.hasPendingAction()) {
-
-            return error(
-                    "An appointment action has already been prepared"
-            );
-        }
+                        : arguments;
 
         try {
 
-            return prepareBooking(
+            return switch (toolName) {
 
-                    arguments == null
-                            ? Map.of()
-                            : arguments,
+                case "prepare_booking" -> {
 
-                    context
-            );
+                    requirePreparationContext(context);
+
+                    yield prepareBooking(
+
+                            safeArguments,
+
+                            context
+                    );
+                }
+
+                case "get_verified_appointment" ->
+
+                        getVerifiedAppointment(context);
+
+                case "get_reschedule_availability" ->
+
+                        getRescheduleAvailability(
+
+                                safeArguments,
+
+                                context
+                        );
+
+                case "prepare_cancellation" -> {
+
+                    requirePreparationContext(context);
+
+                    yield prepareCancellation(context);
+                }
+
+                case "prepare_reschedule" -> {
+
+                    requirePreparationContext(context);
+
+                    yield prepareReschedule(
+
+                            safeArguments,
+
+                            context
+                    );
+                }
+
+                default -> execute(
+
+                        toolName,
+
+                        safeArguments
+                );
+            };
 
         } catch (ResponseStatusException exception) {
 
-            if (exception.getStatusCode().is4xxClientError()) {
+            if (exception.getStatusCode()
+                    .is4xxClientError()) {
 
                 return error(
+
                         exception.getReason() == null
-                                ? "Unable to prepare booking"
+
+                                ? "Request could not be completed"
+
                                 : exception.getReason()
                 );
             }
 
             return error(
-                    "Unable to prepare booking at this time"
+                    "Appointment service is temporarily unavailable"
             );
 
         } catch (IllegalArgumentException exception) {
 
-            return error(
-                    exception.getMessage() == null
-                            ? "Invalid booking details"
-                            : exception.getMessage()
-            );
+            return error("Invalid tool arguments");
 
         } catch (RuntimeException exception) {
 
             return error(
-                    "Unable to prepare booking at this time"
+                    "Unable to complete the requested operation"
             );
         }
     }
@@ -564,6 +608,337 @@ public class BookingToolExecutor {
                 "Appointment prepared. "
                         + "The customer must explicitly confirm it. "
                         + "No appointment has been created yet."
+        );
+
+        return result;
+    }
+
+    // Helper: Ensure an action can be prepared.
+
+    private void requirePreparationContext(
+            ToolExecutionContext context
+    ) {
+
+        if (context == null) {
+
+            throw new IllegalArgumentException(
+                    "A chat session is required"
+            );
+        }
+
+        if (context.hasPendingAction()) {
+
+            throw new ResponseStatusException(
+
+                    org.springframework.http.HttpStatus.CONFLICT,
+
+                    "An appointment action is already prepared"
+            );
+        }
+    }
+
+    // Helper: Require a verified appointment.
+
+    private VerifiedAppointment requireVerifiedContext(
+            ToolExecutionContext context
+    ) {
+
+        if (context == null
+
+                || !context.hasVerifiedAppointment()) {
+
+            throw new ResponseStatusException(
+
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+
+                    "Please verify your appointment using the secure form"
+            );
+        }
+
+        return context.getVerifiedAppointment();
+    }
+
+    // Tool 5: Retrieve verified appointment details.
+    // Do not expose customer credentials or personal details.
+
+    private Map<String, Object> getVerifiedAppointment(
+            ToolExecutionContext context
+    ) {
+
+        VerifiedAppointment verified =
+                requireVerifiedContext(context);
+
+        Appointment appointment =
+                appointmentActionPreparationService
+                        .getVerifiedAppointment(verified);
+
+        Map<String, Object> result =
+                new LinkedHashMap<>();
+
+        result.put(
+
+                "serviceName",
+
+                appointment.getServiceName()
+        );
+
+        result.put(
+
+                "stylistName",
+
+                appointment.getStylistName()
+        );
+
+        result.put(
+
+                "startTime",
+
+                appointment.getStartTime().toString()
+        );
+
+        result.put(
+
+                "endTime",
+
+                appointment.getEndTime().toString()
+        );
+
+        result.put(
+
+                "durationMinutes",
+
+                appointment.getDurationMinutes()
+        );
+
+        result.put(
+
+                "price",
+
+                appointment.getPrice()
+        );
+
+        result.put(
+
+                "currency",
+
+                "INR"
+        );
+
+        result.put(
+
+                "timezone",
+
+                "Asia/Kolkata"
+        );
+
+        result.put(
+
+                "status",
+
+                appointment.getStatus().name()
+        );
+
+        return success(
+
+                "appointment",
+
+                result
+        );
+    }
+
+    // Tool 6: Retrieve available rescheduling slots.
+
+    private Map<String, Object> getRescheduleAvailability(
+
+            Map<String, Object> arguments,
+
+            ToolExecutionContext context
+
+    ) {
+
+        VerifiedAppointment verified =
+                requireVerifiedContext(context);
+
+        String dateValue =
+                requireString(arguments, "date");
+
+        LocalDate date;
+
+        try {
+
+            date = LocalDate.parse(dateValue);
+
+        } catch (java.time.format.DateTimeParseException exception) {
+
+            return error(
+                    "Date must use yyyy-MM-dd format"
+            );
+        }
+
+        var slots =
+                appointmentActionPreparationService
+                        .getRescheduleAvailability(
+
+                                verified,
+
+                                date
+                        );
+
+        List<Map<String, Object>> result =
+                slots.stream()
+
+                .map(slot -> {
+
+                    Map<String, Object> item =
+                            new LinkedHashMap<>();
+
+                    item.put(
+
+                            "startTime",
+
+                            slot.startTime().toString()
+                    );
+
+                    item.put(
+
+                            "endTime",
+
+                            slot.endTime().toString()
+                    );
+
+                    item.put(
+
+                            "localStartTime",
+
+                            slot.localStartTime()
+                    );
+
+                    item.put(
+
+                            "localEndTime",
+
+                            slot.localEndTime()
+                    );
+
+                    return item;
+
+                }).toList();
+
+        return success(
+
+                "availableSlots",
+
+                result
+        );
+    }
+
+    // Tool 7: Prepare appointment cancellation.
+    // This method does NOT cancel the appointment.
+
+    private Map<String, Object> prepareCancellation(
+            ToolExecutionContext context
+    ) {
+
+        VerifiedAppointment verified =
+                requireVerifiedContext(context);
+
+        PendingAction action =
+                appointmentActionPreparationService
+                        .prepareCancellation(verified);
+
+        context.setPendingAction(action);
+
+        return buildPreparationResult(action);
+    }
+
+    // Tool 8: Prepare appointment rescheduling.
+    // This method does NOT modify the appointment.
+
+    private Map<String, Object> prepareReschedule(
+
+            Map<String, Object> arguments,
+
+            ToolExecutionContext context
+
+    ) {
+
+        VerifiedAppointment verified =
+                requireVerifiedContext(context);
+
+        String startTimeValue =
+                requireString(arguments, "startTime");
+
+        Instant startTime;
+
+        try {
+
+            startTime = Instant.parse(startTimeValue);
+
+        } catch (java.time.format.DateTimeParseException exception) {
+
+            return error(
+                    "Invalid appointment start time"
+            );
+        }
+
+        PendingAction action =
+                appointmentActionPreparationService
+                        .prepareReschedule(
+
+                                verified,
+
+                                startTime
+                        );
+
+        context.setPendingAction(action);
+
+        return buildPreparationResult(action);
+    }
+
+    // Helper: Build a safe pending action response.
+
+    private Map<String, Object> buildPreparationResult(
+            PendingAction action
+    ) {
+
+        Map<String, Object> result =
+                new LinkedHashMap<>();
+
+        result.put("success", true);
+
+        result.put(
+
+                "status",
+
+                "PENDING_CONFIRMATION"
+        );
+
+        result.put(
+
+                "actionType",
+
+                action.type().name()
+        );
+
+        result.put(
+
+                "summary",
+
+                action.summary()
+        );
+
+        result.put(
+
+                "expiresAt",
+
+                action.expiresAt().toString()
+        );
+
+        result.put(
+
+                "message",
+
+                "Action prepared. Explicit customer confirmation is required."
         );
 
         return result;

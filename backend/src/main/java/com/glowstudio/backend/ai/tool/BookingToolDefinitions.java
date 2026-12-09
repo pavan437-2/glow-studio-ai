@@ -8,260 +8,353 @@ public final class BookingToolDefinitions {
     private BookingToolDefinitions() {
     }
 
-    // Read-only tools for the existing test-tools endpoint.
+    // Read-only tools for development testing.
 
     public static List<Map<String, Object>> getTools() {
 
         return List.of(
+
                 Map.of(
+
                         "functionDeclarations",
+
                         List.of(
+
                                 getServicesTool(),
+
                                 getEligibleStylistsTool(),
+
                                 getAvailabilityTool()
                         )
                 )
         );
     }
 
-    // Tools available for persistent chat sessions.
+    // Existing session tools without appointment access.
 
     public static List<Map<String, Object>> getSessionTools() {
 
+        return getSessionTools(false);
+    }
+
+    // Session tools based on appointment authorization.
+
+    public static List<Map<String, Object>> getSessionTools(
+            boolean appointmentVerified
+    ) {
+
+        if (!appointmentVerified) {
+
+            return List.of(
+
+                    Map.of(
+
+                            "functionDeclarations",
+
+                            List.of(
+
+                                    getServicesTool(),
+
+                                    getEligibleStylistsTool(),
+
+                                    getAvailabilityTool(),
+
+                                    prepareBookingTool()
+                            )
+                    )
+            );
+        }
+
         return List.of(
+
                 Map.of(
+
                         "functionDeclarations",
+
                         List.of(
+
                                 getServicesTool(),
+
                                 getEligibleStylistsTool(),
+
                                 getAvailabilityTool(),
-                                prepareBookingTool()
+
+                                prepareBookingTool(),
+
+                                getVerifiedAppointmentTool(),
+
+                                getRescheduleAvailabilityTool(),
+
+                                prepareCancellationTool(),
+
+                                prepareRescheduleTool()
                         )
                 )
         );
     }
 
-    // Tool 1: Retrieve active salon services.
-
     private static Map<String, Object> getServicesTool() {
 
         return Map.of(
 
-                "name",
-                "get_services",
+                "name", "get_services",
 
                 "description",
-                """
-                Retrieve all active salon services with their
-                actual service IDs, names, descriptions,
-                prices and durations.
-                Use this tool when customers ask about
-                available services, prices or service duration.
-                """,
+                "Retrieve active salon services, prices and durations.",
 
-                "parameters",
-                Map.of(
+                "parameters", Map.of(
+
                         "type", "OBJECT",
+
                         "properties", Map.of()
                 )
         );
     }
 
-    // Tool 2: Retrieve eligible stylists for a service.
-
-    private static Map<String, Object> getEligibleStylistsTool() {
+    private static Map<String, Object>
+            getEligibleStylistsTool() {
 
         return Map.of(
 
-                "name",
-                "get_eligible_stylists",
+                "name", "get_eligible_stylists",
 
                 "description",
-                """
-                Retrieve active stylists who are qualified
-                to perform the selected salon service.
-                Use the actual service ID returned by
-                get_services.
-                """,
+                "Retrieve active stylists eligible to perform a service.",
 
-                "parameters",
-                Map.of(
+                "parameters", Map.of(
 
                         "type", "OBJECT",
 
-                        "properties",
-                        Map.of(
+                        "properties", Map.of(
 
-                                "serviceId",
-                                Map.of(
+                                "serviceId", Map.of(
+
                                         "type", "STRING",
+
                                         "description",
                                         "Actual service ID returned by get_services"
                                 )
                         ),
 
-                        "required",
-                        List.of("serviceId")
+                        "required", List.of("serviceId")
                 )
         );
     }
 
-    // Tool 3: Retrieve live appointment availability.
-
-    private static Map<String, Object> getAvailabilityTool() {
+    private static Map<String, Object>
+            getAvailabilityTool() {
 
         return Map.of(
 
-                "name",
-                "get_availability",
+                "name", "get_availability",
 
                 "description",
-                """
-                Retrieve actual available appointment slots
-                for a selected service, stylist and date.
+                "Retrieve available appointment slots for a service and stylist.",
 
-                Availability considers working hours,
-                weekly offs, breaks, holidays and
-                existing appointment reservations.
-
-                Use this tool before suggesting appointment
-                times or preparing a booking.
-                """,
-
-                "parameters",
-                Map.of(
+                "parameters", Map.of(
 
                         "type", "OBJECT",
 
-                        "properties",
-                        Map.of(
+                        "properties", Map.of(
 
-                                "serviceId",
-                                Map.of(
-                                        "type", "STRING",
-                                        "description",
-                                        "Actual service ID returned by get_services"
+                                "serviceId", Map.of(
+                                        "type", "STRING"
                                 ),
 
-                                "stylistId",
-                                Map.of(
-                                        "type", "STRING",
-                                        "description",
-                                        "Actual stylist ID returned by get_eligible_stylists"
+                                "stylistId", Map.of(
+                                        "type", "STRING"
                                 ),
 
-                                "date",
-                                Map.of(
+                                "date", Map.of(
+
                                         "type", "STRING",
+
                                         "description",
-                                        "Appointment date in YYYY-MM-DD format using Asia/Kolkata timezone"
+                                        "Salon date in yyyy-MM-dd format"
                                 )
                         ),
 
-                        "required",
-                        List.of(
+                        "required", List.of(
+
                                 "serviceId",
+
                                 "stylistId",
+
                                 "date"
                         )
                 )
         );
     }
 
-    // Tool 4: Prepare an appointment for confirmation.
-    // This tool does not create an actual appointment.
-
-    private static Map<String, Object> prepareBookingTool() {
-
-        Map<String, Object> properties =
-                Map.of(
-
-                        "customerName",
-                        Map.of(
-                                "type", "STRING",
-                                "description",
-                                "Customer's full name"
-                        ),
-
-                        "customerPhone",
-                        Map.of(
-                                "type", "STRING",
-                                "description",
-                                "Customer's phone number"
-                        ),
-
-                        "customerEmail",
-                        Map.of(
-                                "type", "STRING",
-                                "description",
-                                "Optional customer email address"
-                        ),
-
-                        "serviceId",
-                        Map.of(
-                                "type", "STRING",
-                                "description",
-                                "Actual service ID returned by get_services"
-                        ),
-
-                        "stylistId",
-                        Map.of(
-                                "type", "STRING",
-                                "description",
-                                "Actual stylist ID returned by get_eligible_stylists"
-                        ),
-
-                        "startTime",
-                        Map.of(
-                                "type", "STRING",
-                                "description",
-                                "Exact ISO-8601 startTime returned by get_availability"
-                        ),
-
-                        "notes",
-                        Map.of(
-                                "type", "STRING",
-                                "description",
-                                "Optional appointment notes"
-                        )
-                );
+    private static Map<String, Object>
+            prepareBookingTool() {
 
         return Map.of(
 
-                "name",
-                "prepare_booking",
+                "name", "prepare_booking",
 
                 "description",
-                """
-                Prepare an appointment for explicit customer confirmation.
+                "Prepare a new appointment for explicit customer confirmation. "
+                        + "This tool does not create an appointment.",
 
-                This tool does not create an appointment.
-
-                Use only after retrieving live availability
-                and collecting all required customer information.
-
-                Never invent customer details, service IDs,
-                stylist IDs or appointment times.
-
-                The customer must explicitly confirm the
-                prepared action through the application.
-                """,
-
-                "parameters",
-                Map.of(
+                "parameters", Map.of(
 
                         "type", "OBJECT",
 
-                        "properties", properties,
+                        "properties", Map.of(
 
-                        "required",
-                        List.of(
+                                "customerName", Map.of(
+                                        "type", "STRING"
+                                ),
+
+                                "customerPhone", Map.of(
+                                        "type", "STRING"
+                                ),
+
+                                "customerEmail", Map.of(
+                                        "type", "STRING"
+                                ),
+
+                                "serviceId", Map.of(
+                                        "type", "STRING"
+                                ),
+
+                                "stylistId", Map.of(
+                                        "type", "STRING"
+                                ),
+
+                                "startTime", Map.of(
+
+                                        "type", "STRING",
+
+                                        "description",
+                                        "Exact ISO-8601 start time returned by availability"
+                                ),
+
+                                "notes", Map.of(
+                                        "type", "STRING"
+                                )
+                        ),
+
+                        "required", List.of(
+
                                 "customerName",
+
                                 "customerPhone",
+
                                 "serviceId",
+
                                 "stylistId",
+
                                 "startTime"
                         )
+                )
+        );
+    }
+
+    private static Map<String, Object>
+            getVerifiedAppointmentTool() {
+
+        return Map.of(
+
+                "name", "get_verified_appointment",
+
+                "description",
+                "Retrieve the appointment already verified "
+                        + "for the current chat session. "
+                        + "Do not request appointment credentials.",
+
+                "parameters", Map.of(
+
+                        "type", "OBJECT",
+
+                        "properties", Map.of()
+                )
+        );
+    }
+
+    private static Map<String, Object>
+            getRescheduleAvailabilityTool() {
+
+        return Map.of(
+
+                "name", "get_reschedule_availability",
+
+                "description",
+                "Retrieve alternative available slots for the "
+                        + "verified appointment, keeping its existing "
+                        + "service, stylist and duration.",
+
+                "parameters", Map.of(
+
+                        "type", "OBJECT",
+
+                        "properties", Map.of(
+
+                                "date", Map.of(
+
+                                        "type", "STRING",
+
+                                        "description",
+                                        "Requested salon date in yyyy-MM-dd format"
+                                )
+                        ),
+
+                        "required", List.of("date")
+                )
+        );
+    }
+
+    private static Map<String, Object>
+            prepareCancellationTool() {
+
+        return Map.of(
+
+                "name", "prepare_cancellation",
+
+                "description",
+                "Prepare cancellation of the verified appointment "
+                        + "for explicit customer confirmation. "
+                        + "Does not cancel the appointment.",
+
+                "parameters", Map.of(
+
+                        "type", "OBJECT",
+
+                        "properties", Map.of()
+                )
+        );
+    }
+
+    private static Map<String, Object>
+            prepareRescheduleTool() {
+
+        return Map.of(
+
+                "name", "prepare_reschedule",
+
+                "description",
+                "Prepare rescheduling of the verified appointment. "
+                        + "Use an exact available start time returned "
+                        + "by get_reschedule_availability. "
+                        + "Does not modify the appointment.",
+
+                "parameters", Map.of(
+
+                        "type", "OBJECT",
+
+                        "properties", Map.of(
+
+                                "startTime", Map.of(
+
+                                        "type", "STRING",
+
+                                        "description",
+                                        "Exact ISO-8601 start time from availability"
+                                )
+                        ),
+
+                        "required", List.of("startTime")
                 )
         );
     }

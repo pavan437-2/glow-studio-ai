@@ -121,13 +121,18 @@ public class ChatSessionManager {
                         session.getMessages()
                 );
 
-        // Send conversation history and the current
-        // message to the Gemini tool-calling service.
+        // Send conversation history, current message
+        // and verified appointment context to the
+        // Gemini tool-calling service.
 
         ToolCallingService.ToolChatResult result =
                 toolCallingService.chat(
+
                         history,
-                        message
+
+                        message,
+
+                        session.getVerifiedAppointment()
                 );
 
         Instant now = Instant.now();
@@ -173,6 +178,9 @@ public class ChatSessionManager {
         );
 
         // Save a newly prepared appointment action.
+        //
+        // Supports CREATE_BOOKING, CANCEL_BOOKING
+        // and RESCHEDULE_BOOKING.
 
         if (result.pendingAction() != null) {
 
