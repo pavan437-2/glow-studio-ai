@@ -13,7 +13,11 @@ public record GeminiProperties(
 
         int connectTimeoutSeconds,
 
-        int readTimeoutSeconds
+        int readTimeoutSeconds,
+
+        String embeddingModel,
+
+        int embeddingDimensions
 
 ) {
 }

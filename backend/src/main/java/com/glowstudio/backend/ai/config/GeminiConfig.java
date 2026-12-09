@@ -13,7 +13,10 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 @Configuration
-@EnableConfigurationProperties(GeminiProperties.class)
+@EnableConfigurationProperties({
+        GeminiProperties.class,
+        RagProperties.class
+})
 public class GeminiConfig {
 
     @Bean("geminiRestClient")
