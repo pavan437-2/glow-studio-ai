@@ -1,0 +1,30 @@
+GLOW STUDIO - FREQUENTLY ASKED QUESTIONS
+
+Q: How can I book an appointment?
+
+A: Customers can book through the website
+or the AI booking assistant.
+
+Q: Can I choose my stylist?
+
+A: Yes. Customers can choose a stylist
+who provides their selected service.
+
+Q: What payment methods are accepted?
+
+A: Cash, UPI and debit or credit cards
+are accepted.
+
+Q: Are walk-ins accepted?
+
+A: Walk-ins are accepted subject to
+stylist availability.
+
+Q: Can I change my appointment?
+
+A: Customers can manage their appointment
+using their appointment ID and management token.
+
+Q: Which languages does the AI assistant support?
+
+A: English and Hinglish.

@@ -1,0 +1,20 @@
+GLOW STUDIO - SERVICE PRICE LIST
+
+Haircut
+Duration: 30 minutes
+Price: INR 500
+
+Hair Coloring
+Duration: 90 minutes
+Price: INR 2000
+
+Facial
+Duration: 60 minutes
+Price: INR 1200
+
+Beard Trim
+Duration: 15 minutes
+Price: INR 200
+
+Service prices and availability are subject
+to the current salon booking system.

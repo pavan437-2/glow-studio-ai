@@ -1,0 +1,30 @@
+GLOW STUDIO - APPOINTMENT POLICY
+
+Appointment Arrival
+
+Customers are requested to arrive 10 minutes
+before their scheduled appointment.
+
+Cancellation Policy
+
+Customers can cancel their appointments using
+the Manage Booking page with their appointment
+ID and management token.
+
+Rescheduling Policy
+
+Customers can reschedule confirmed future
+appointments subject to stylist availability.
+
+Late Arrival
+
+Customers who arrive late should contact
+salon staff to discuss available options.
+
+Health and Safety
+
+Customers with skin allergies, scalp conditions
+or other medical concerns should consult
+salon staff before selecting a treatment.
+
+The AI assistant cannot provide medical advice.
