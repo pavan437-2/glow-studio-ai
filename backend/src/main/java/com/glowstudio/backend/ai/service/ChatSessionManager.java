@@ -2,8 +2,12 @@ package com.glowstudio.backend.ai.service;
 
 import com.glowstudio.backend.dto.ChatRequest;
 import com.glowstudio.backend.dto.ChatResponse;
+
 import com.glowstudio.backend.model.ChatMessage;
 import com.glowstudio.backend.model.ChatSession;
+import com.glowstudio.backend.model.PendingAction;
+import com.glowstudio.backend.model.PendingActionStatus;
+
 import com.glowstudio.backend.repository.ChatSessionRepository;
 
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -12,8 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
+
 import java.time.Duration;
 import java.time.Instant;
+
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -33,35 +39,90 @@ public class ChatSessionManager {
 
     private final ToolCallingService toolCallingService;
 
+    private final PendingActionManager pendingActionManager;
+
     public ChatSessionManager(
+
             ChatSessionRepository chatSessionRepository,
-            ToolCallingService toolCallingService
+
+            ToolCallingService toolCallingService,
+
+            PendingActionManager pendingActionManager
+
     ) {
 
-        this.chatSessionRepository = chatSessionRepository;
+        this.chatSessionRepository =
+                chatSessionRepository;
 
-        this.toolCallingService = toolCallingService;
+        this.toolCallingService =
+                toolCallingService;
+
+        this.pendingActionManager =
+                pendingActionManager;
     }
+
+    // Process a customer message.
 
     public ChatResponse chat(ChatRequest request) {
 
-        ChatSession session;
+        // Create a new session or retrieve an existing session.
 
-        if (request.sessionId() == null) {
+        ChatSession session =
+                request.sessionId() == null
+                        ? createSession()
+                        : getValidSession(request.sessionId());
 
-            session = createSession();
+        // Check whether an existing appointment action
+        // needs to be resolved before continuing.
 
-        } else {
+        PendingAction existingAction =
+                session.getPendingAction();
 
-            session = getValidSession(
-                    request.sessionId()
-            );
+        if (existingAction != null) {
+
+            boolean activePendingAction =
+                    existingAction.status()
+                            == PendingActionStatus.PENDING
+
+                    && existingAction.expiresAt()
+                            .isAfter(Instant.now());
+
+            boolean processingAction =
+                    existingAction.status()
+                            == PendingActionStatus.PROCESSING;
+
+            boolean unknownAction =
+                    existingAction.status()
+                            == PendingActionStatus.UNKNOWN;
+
+            if (activePendingAction
+                    || processingAction
+                    || unknownAction) {
+
+                throw new ResponseStatusException(
+
+                        HttpStatus.CONFLICT,
+
+                        "Resolve the existing appointment action "
+                                + "before continuing the conversation"
+                );
+            }
         }
 
-        String message = request.message().trim();
+        // Extract the current customer message.
+
+        String message =
+                request.message().trim();
+
+        // Retrieve existing conversation history.
 
         List<ChatMessage> history =
-                new ArrayList<>(session.getMessages());
+                new ArrayList<>(
+                        session.getMessages()
+                );
+
+        // Send conversation history and the current
+        // message to the Gemini tool-calling service.
 
         ToolCallingService.ToolChatResult result =
                 toolCallingService.chat(
@@ -71,13 +132,21 @@ public class ChatSessionManager {
 
         Instant now = Instant.now();
 
+        // The session may have expired while Gemini
+        // was processing the request.
+
         if (!session.getExpiresAt().isAfter(now)) {
 
             throw new ResponseStatusException(
+
                     HttpStatus.GONE,
-                    "Chat session has expired"
+
+                    "Chat session has expired. "
+                            + "Please start a new conversation."
             );
         }
+
+        // Store the customer's message.
 
         history.add(
                 new ChatMessage(
@@ -87,6 +156,8 @@ public class ChatSessionManager {
                 )
         );
 
+        // Store the AI assistant's response.
+
         history.add(
                 new ChatMessage(
                         "model",
@@ -95,15 +166,32 @@ public class ChatSessionManager {
                 )
         );
 
+        // Retain only the most recent conversation messages.
+
         session.setMessages(
                 trimHistory(history)
         );
+
+        // Save a newly prepared appointment action.
+
+        if (result.pendingAction() != null) {
+
+            session.setPendingAction(
+                    result.pendingAction()
+            );
+        }
+
+        // Update session activity and expiration.
 
         session.setUpdatedAt(now);
 
         session.setExpiresAt(
                 now.plus(SESSION_DURATION)
         );
+
+        // Persist conversation history and pending action.
+        // Optimistic locking prevents concurrent updates
+        // from silently overwriting each other.
 
         try {
 
@@ -112,28 +200,50 @@ public class ChatSessionManager {
         } catch (OptimisticLockingFailureException exception) {
 
             throw new ResponseStatusException(
+
                     HttpStatus.CONFLICT,
-                    "Conversation changed. Please retry your message."
+
+                    "Conversation changed. "
+                            + "Please retry your message."
             );
         }
 
+        // Return a safe response to the frontend.
+
         return new ChatResponse(
+
                 session.getId(),
+
                 result.reply(),
+
                 result.executedTools(),
-                session.getExpiresAt()
+
+                session.getExpiresAt(),
+
+                pendingActionManager.toResponse(
+                        session.getPendingAction()
+                )
         );
     }
+
+    // Create a new chat session.
 
     private ChatSession createSession() {
 
         Instant now = Instant.now();
 
-        ChatSession session = new ChatSession();
+        ChatSession session =
+                new ChatSession();
 
-        session.setId(generateSessionId());
+        session.setId(
+                generateSessionId()
+        );
 
-        session.setMessages(new ArrayList<>());
+        session.setMessages(
+                new ArrayList<>()
+        );
+
+        session.setPendingAction(null);
 
         session.setCreatedAt(now);
 
@@ -146,53 +256,74 @@ public class ChatSessionManager {
         return session;
     }
 
-    private ChatSession getValidSession(String sessionId) {
+    // Retrieve and validate an existing chat session.
 
-        ChatSession session = chatSessionRepository
-                .findById(sessionId)
-                .orElseThrow(
-                        () -> new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Chat session not found or expired"
-                        )
-                );
+    private ChatSession getValidSession(
+            String sessionId
+    ) {
+
+        ChatSession session =
+                chatSessionRepository.findById(sessionId)
+
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+
+                                        HttpStatus.NOT_FOUND,
+
+                                        "Chat session not found or expired"
+                                )
+                        );
+
+        // MongoDB TTL deletion is asynchronous.
+        // Therefore, expiration must also be checked
+        // explicitly inside the application.
 
         if (!session.getExpiresAt().isAfter(Instant.now())) {
 
             throw new ResponseStatusException(
+
                     HttpStatus.GONE,
-                    "Chat session has expired"
+
+                    "Chat session has expired. "
+                            + "Please start a new conversation."
             );
         }
 
         return session;
     }
 
+    // Limit stored conversation history.
+
     private List<ChatMessage> trimHistory(
-            List<ChatMessage> messages
+            List<ChatMessage> history
     ) {
 
-        if (messages.size() <= MAX_MESSAGES) {
+        if (history.size() <= MAX_MESSAGES) {
 
-            return new ArrayList<>(messages);
+            return new ArrayList<>(history);
         }
 
+        int startIndex =
+                history.size() - MAX_MESSAGES;
+
         return new ArrayList<>(
-                messages.subList(
-                        messages.size() - MAX_MESSAGES,
-                        messages.size()
+                history.subList(
+                        startIndex,
+                        history.size()
                 )
         );
     }
 
+    // Generate a secure, unpredictable session ID.
+
     private String generateSessionId() {
 
-        byte[] randomBytes = new byte[32];
+        byte[] bytes = new byte[32];
 
-        secureRandom.nextBytes(randomBytes);
+        secureRandom.nextBytes(bytes);
 
         return Base64.getUrlEncoder()
                 .withoutPadding()
-                .encodeToString(randomBytes);
+                .encodeToString(bytes);
     }
 }

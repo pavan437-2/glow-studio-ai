@@ -5,7 +5,10 @@ import com.glowstudio.backend.ai.client.GeminiResponseParser;
 import com.glowstudio.backend.ai.prompt.SalonSystemPrompt;
 import com.glowstudio.backend.ai.tool.BookingToolDefinitions;
 import com.glowstudio.backend.ai.tool.BookingToolExecutor;
+import com.glowstudio.backend.ai.tool.ToolExecutionContext;
+
 import com.glowstudio.backend.model.ChatMessage;
+import com.glowstudio.backend.model.PendingAction;
 
 import org.springframework.stereotype.Service;
 
@@ -35,26 +38,81 @@ public class ToolCallingService {
         this.bookingToolExecutor = bookingToolExecutor;
     }
 
+    // Result returned after completing the tool-calling loop.
+
     public record ToolChatResult(
+
             String reply,
-            List<String> executedTools
+
+            List<String> executedTools,
+
+            PendingAction pendingAction
+
     ) {
+
+        // Maintains compatibility with existing responses
+        // that do not contain a pending action.
+
+        public ToolChatResult(
+                String reply,
+                List<String> executedTools
+        ) {
+
+            this(
+                    reply,
+                    executedTools,
+                    null
+            );
+        }
     }
 
-    // Existing single-message chat method.
-    // Maintains compatibility with the test-tools endpoint.
+    // Existing single-message method.
+    // Used by /api/ai/test-tools.
+    // Only read-only tools are allowed.
 
     public ToolChatResult chat(String message) {
 
-        return chat(List.of(), message);
+        return chat(
+                List.of(),
+                message,
+                false
+        );
     }
 
-    // New multi-turn chat method with conversation history.
+    // Persistent conversation method.
+    // Used by ChatSessionManager.
+    // Booking preparation is allowed.
 
     public ToolChatResult chat(
             List<ChatMessage> history,
             String message
     ) {
+
+        return chat(
+                history,
+                message,
+                true
+        );
+    }
+
+    // Main tool-calling implementation.
+
+    private ToolChatResult chat(
+
+            List<ChatMessage> history,
+
+            String message,
+
+            boolean allowPendingActions
+
+    ) {
+
+        // Create a separate execution context for each request.
+
+        ToolExecutionContext context =
+                allowPendingActions
+                        ? new ToolExecutionContext()
+                        : null;
 
         List<Map<String, Object>> contents =
                 new ArrayList<>();
@@ -72,6 +130,7 @@ public class ToolCallingService {
             contents.add(
                     Map.of(
                             "role", previousMessage.role(),
+
                             "parts", List.of(
                                     Map.of(
                                             "text",
@@ -87,13 +146,20 @@ public class ToolCallingService {
         contents.add(
                 Map.of(
                         "role", "user",
+
                         "parts", List.of(
-                                Map.of("text", message)
+                                Map.of(
+                                        "text",
+                                        message
+                                )
                         )
                 )
         );
 
-        List<String> executedTools = new ArrayList<>();
+        // Track executed tools.
+
+        List<String> executedTools =
+                new ArrayList<>();
 
         // Execute Gemini function-calling rounds.
 
@@ -104,7 +170,7 @@ public class ToolCallingService {
             Map<String, Object> request =
                     new LinkedHashMap<>();
 
-            // System instructions.
+            // Add system instructions.
 
             request.put(
                     "systemInstruction",
@@ -118,29 +184,36 @@ public class ToolCallingService {
                     )
             );
 
-            // Previous messages, current message,
-            // and tool responses.
+            // Add conversation history and current message.
 
-            request.put("contents", contents);
+            request.put(
+                    "contents",
+                    contents
+            );
 
-            // Available booking tools.
+            // Select tools based on the execution mode.
 
             request.put(
                     "tools",
-                    BookingToolDefinitions.getTools()
+                    allowPendingActions
+                            ? BookingToolDefinitions.getSessionTools()
+                            : BookingToolDefinitions.getTools()
             );
 
-            // Allow Gemini to decide when to call tools.
+            // Allow Gemini to automatically select tools.
 
             request.put(
                     "toolConfig",
                     Map.of(
                             "functionCallingConfig",
-                            Map.of("mode", "AUTO")
+                            Map.of(
+                                    "mode",
+                                    "AUTO"
+                            )
                     )
             );
 
-            // Model generation configuration.
+            // Configure model generation.
 
             request.put(
                     "generationConfig",
@@ -150,12 +223,14 @@ public class ToolCallingService {
                     )
             );
 
-            // Send request to Gemini.
+            // Send the request to Gemini.
 
             Map<String, Object> response =
-                    geminiClient.generateContent(request);
+                    geminiClient.generateContent(
+                            request
+                    );
 
-            // Extract the original model content.
+            // Extract the original Gemini model content.
 
             Map<String, Object> modelContent =
                     GeminiResponseParser.getModelContent(
@@ -170,8 +245,8 @@ public class ToolCallingService {
                             modelContent
                     );
 
-            // If Gemini does not request any tools,
-            // return the final text response.
+            // If no tools are requested,
+            // return Gemini's final text response.
 
             if (functionCalls.isEmpty()) {
 
@@ -208,36 +283,54 @@ public class ToolCallingService {
                 break;
             }
 
-            // Preserve the original Gemini model content.
-            // This is important for function calls,
-            // thought signatures and model metadata.
+            // Preserve original Gemini model content,
+            // including function calls and thought signatures.
 
             contents.add(modelContent);
 
             List<Map<String, Object>> functionResponseParts =
                     new ArrayList<>();
 
-            // Execute every requested function.
+            // Execute requested tools.
 
             for (GeminiResponseParser.FunctionCall functionCall
                     : functionCalls) {
 
-                String toolName = functionCall.name();
+                String toolName =
+                        functionCall.name();
 
                 Map<String, Object> arguments =
                         functionCall.arguments();
 
-                // Execute the actual backend tool.
+                // Execute the tool with the request-specific context.
 
                 Map<String, Object> toolResult =
                         bookingToolExecutor.execute(
                                 toolName,
-                                arguments
+                                arguments,
+                                context
                         );
 
                 executedTools.add(toolName);
 
-                // Prepare the Gemini function response.
+                // If an appointment has been prepared,
+                // stop the Gemini tool-calling loop immediately.
+
+                if (context != null
+                        && context.hasPendingAction()) {
+
+                    return new ToolChatResult(
+
+                            "Your appointment details are ready. "
+                                    + "Please review and confirm your booking.",
+
+                            List.copyOf(executedTools),
+
+                            context.getPendingAction()
+                    );
+                }
+
+                // Prepare the normal function response.
 
                 Map<String, Object> functionResponse =
                         new LinkedHashMap<>();
@@ -271,23 +364,27 @@ public class ToolCallingService {
                 );
             }
 
-            // Send tool execution results back to Gemini
-            // during the next iteration.
+            // Add tool responses to the conversation.
+            // Gemini receives them in the next iteration.
 
             contents.add(
                     Map.of(
                             "role", "user",
-                            "parts", functionResponseParts
+
+                            "parts",
+                            functionResponseParts
                     )
             );
         }
 
-        // Safe fallback when the processing limit is reached.
+        // Safe fallback when processing limits are reached.
 
         return new ToolChatResult(
+
                 "I'm sorry, your request requires more "
                         + "processing than expected. "
                         + "Please try asking in a simpler way.",
+
                 List.copyOf(executedTools)
         );
     }

@@ -11,7 +11,9 @@ public record ChatResponse(
 
         List<String> executedTools,
 
-        Instant expiresAt
+        Instant expiresAt,
+
+        PendingActionResponse pendingAction
 
 ) {
 }
