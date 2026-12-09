@@ -11,6 +11,8 @@ export type BookingSource =
     | "AI_CHAT"
     | "WALK_IN";
 
+// Create appointment request
+
 export interface BookingRequest {
     customerName: string;
     customerPhone: string;
@@ -20,6 +22,8 @@ export interface BookingRequest {
     startTime: string;
     notes?: string;
 }
+
+// Create appointment response
 
 export interface BookingResponse {
     appointmentId: string;
@@ -36,6 +40,8 @@ export interface BookingResponse {
     managementToken: string;
 }
 
+// Booking conflict response
+
 export interface BookingConflictResponse {
     code: string;
     message: string;
@@ -43,4 +49,42 @@ export interface BookingConflictResponse {
     stylistId: string;
     date: string;
     availableSlots: AvailableSlot[];
+}
+
+// NEW: Retrieve or cancel appointment request
+
+export interface ManageBookingRequest {
+    managementToken: string;
+}
+
+// NEW: Rescheduling availability request
+
+export interface RescheduleAvailabilityRequest {
+    managementToken: string;
+    date: string;
+}
+
+// NEW: Reschedule appointment request
+
+export interface RescheduleRequest {
+    managementToken: string;
+    startTime: string;
+}
+
+// NEW: Appointment details response
+
+export interface AppointmentDetailsResponse {
+    appointmentId: string;
+    customerName: string;
+    serviceId: string;
+    serviceName: string;
+    stylistId: string;
+    stylistName: string;
+    startTime: string;
+    endTime: string;
+    durationMinutes: number;
+    price: number;
+    status: AppointmentStatus;
+    source: BookingSource;
+    message: string;
 }

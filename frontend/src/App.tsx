@@ -9,7 +9,7 @@ import HomePage from "./Pages/HomePage";
 import BookingPage from "./Pages/BookingPage";
 import ChatPage from "./Pages/ChatPage";
 import AdminPage from "./Pages/AdminPage";
-
+import ManageBookingPage from "./Pages/ManageBookingPage";
 import ServicesPage from "./Pages/admin/ServicesPage";
 import StylistsPage from "./Pages/admin/StylistsPage";
 import SchedulePage from "./Pages/admin/SchedulePage";
@@ -47,6 +47,9 @@ function App() {
                         <NavLink to="/admin">
                             Admin
                         </NavLink>
+                        <NavLink to="/manage-booking">
+    Manage Booking
+</NavLink>
 
                     </div>
 
@@ -102,6 +105,10 @@ function App() {
                             path="/admin/holidays"
                             element={<HolidaysPage />}
                         />
+                        <Route
+    path="/manage-booking"
+    element={<ManageBookingPage />}
+/>
 
                         {/* Invalid URL */}
                         <Route

@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
-
 import { Link } from "react-router-dom";
 
 import api from "../services/api";
 
-
-function HomePage() {
+export default function HomePage() {
 
     const [backendStatus, setBackendStatus] =
-        useState("Checking backend connection...");
-
+        useState("Checking...");
 
     useEffect(() => {
 
@@ -22,21 +19,13 @@ function HomePage() {
                 const response = await api.get("/health");
 
                 if (!cancelled) {
-
-                    setBackendStatus(
-                        response.data.status === "UP"
-                            ? "Backend connected successfully"
-                            : "Backend is unavailable"
-                    );
+                    setBackendStatus(response.data.status);
                 }
 
             } catch {
 
                 if (!cancelled) {
-
-                    setBackendStatus(
-                        "Unable to connect to backend"
-                    );
+                    setBackendStatus("Unavailable");
                 }
             }
         }
@@ -49,52 +38,80 @@ function HomePage() {
 
     }, []);
 
-
     return (
 
         <div className="home-page">
 
-            <h1>Welcome to Glow Studio</h1>
+            <section className="hero-section">
 
-            <p>
-                Your AI-powered salon booking assistant.
-            </p>
+                <h1>Welcome to Glow Studio</h1>
 
-            <p>
-                Explore our salon services, choose your
-                preferred stylist and book an appointment
-                at your convenient time.
-            </p>
+                <p>
+                    Your beauty, your style, your time.
+                </p>
 
-            <div style={{ margin: "24px 0" }}>
+                <p>
+                    Book appointments with your favourite
+                    stylists, manage existing bookings,
+                    or get assistance from our AI booking assistant.
+                </p>
 
-                <Link
-                    to="/book"
-                    style={{
-                        display: "inline-block",
-                        padding: "14px 24px",
-                        background: "#7c3aed",
-                        color: "white",
-                        borderRadius: "8px",
-                        textDecoration: "none",
-                        fontWeight: 600
-                    }}
-                >
-                    Book an Appointment
-                </Link>
+                <div className="home-actions">
 
-            </div>
+                    <Link
+                        to="/book"
+                        className="primary-button"
+                    >
+                        Book Appointment
+                    </Link>
 
-            <div style={{ marginTop: "24px" }}>
+                    <Link
+                        to="/manage-booking"
+                        className="secondary-button"
+                    >
+                        Manage Existing Booking
+                    </Link>
 
-                <h3>System Status</h3>
+                    <Link
+                        to="/chat"
+                        className="secondary-button"
+                    >
+                        Chat with AI Assistant
+                    </Link>
 
-                <p>{backendStatus}</p>
+                    <Link
+                        to="/admin"
+                        className="secondary-button"
+                    >
+                        Admin Dashboard
+                    </Link>
 
-            </div>
+                </div>
+
+            </section>
+
+            <section className="backend-status">
+
+                <p>
+                    Backend Status:{" "}
+
+                    <strong
+                        style={{
+                            color:
+                                backendStatus === "UP"
+                                    ? "green"
+                                    : backendStatus === "Checking..."
+                                        ? "orange"
+                                        : "red",
+                        }}
+                    >
+                        {backendStatus}
+                    </strong>
+
+                </p>
+
+            </section>
 
         </div>
     );
 }
-
-export default HomePage;

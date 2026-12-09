@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SubmitEvent } from "react";
-
+import { Link } from "react-router-dom";
 import axios from "axios";
 
 import {
@@ -859,7 +859,19 @@ export default function BookingPage() {
                     >
                         Book Another Appointment
                     </button>
-
+                    
+                    <Link
+    to="/manage-booking"
+    className="booking-secondary-button"
+    style={{
+        display: "inline-flex",
+        justifyContent: "center",
+        textDecoration: "none",
+        marginTop: "12px",
+    }}
+>
+    Manage Your Booking
+</Link>
                 </div>
 
             </div>
