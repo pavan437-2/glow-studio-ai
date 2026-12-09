@@ -5,12 +5,14 @@ import com.glowstudio.backend.dto.BookingCredentialResponse;
 import com.glowstudio.backend.dto.ConfirmActionRequest;
 import com.glowstudio.backend.dto.ConfirmActionResponse;
 
+import com.glowstudio.backend.model.ActionExecutionResult;
 import com.glowstudio.backend.model.Appointment;
 import com.glowstudio.backend.model.BookingSource;
 import com.glowstudio.backend.model.ChatSession;
 import com.glowstudio.backend.model.PendingAction;
 import com.glowstudio.backend.model.PendingActionStatus;
 import com.glowstudio.backend.model.PendingActionType;
+import com.glowstudio.backend.model.VerifiedAppointment;
 
 import com.glowstudio.backend.repository.AppointmentRepository;
 import com.glowstudio.backend.repository.ChatSessionRepository;
@@ -70,20 +72,19 @@ public class ChatActionRecoveryService {
     }
 
     // 1. Reconcile an existing appointment action.
+    //
+    // Supports CREATE_BOOKING, CANCEL_BOOKING
+    // and RESCHEDULE_BOOKING.
 
     @Transactional
     public ConfirmActionResponse reconcile(
             ConfirmActionRequest request
     ) {
 
-        // Validate the session.
-
         ChatSession session =
                 transactionService.getValidSession(
                         request.sessionId()
                 );
-
-        // Validate the action.
 
         PendingAction action =
                 transactionService.getMatchingAction(
@@ -93,88 +94,101 @@ public class ChatActionRecoveryService {
                         request.actionId()
                 );
 
-        if (action.type()
-                != PendingActionType.CREATE_BOOKING) {
-
-            throw new ResponseStatusException(
-
-                    HttpStatus.BAD_REQUEST,
-
-                    "Unsupported appointment action"
-            );
-        }
-
         PendingActionStatus status =
                 action.status();
 
-        // Only reconcile actions that may
-        // have executed a booking transaction.
+        // A committed action result is the primary
+        // evidence of successful execution.
 
-        boolean recoverable =
-                status == PendingActionStatus.PROCESSING
+        if (status == PendingActionStatus.CONFIRMED
 
-                || status == PendingActionStatus.UNKNOWN
+                && action.executionResult() != null) {
 
-                || status == PendingActionStatus.CONFIRMED;
+            ActionExecutionResult result =
+                    action.executionResult();
 
-        if (!recoverable) {
+            if (action.type()
+                    == PendingActionType.CREATE_BOOKING) {
 
-            return buildResponse(action);
-        }
+                Appointment appointment =
+                        appointmentRepository.findById(
+                                result.appointmentId()
+                        ).orElse(null);
 
-        // Generate the same deterministic ID
-        // used during appointment creation.
+                if (appointment == null
 
-        String appointmentId =
-                transactionService.buildAppointmentId(
-                        action.actionId()
-                );
+                        || appointment.getSource()
+                                != BookingSource.AI_CHAT) {
 
-        // Check whether the appointment exists.
+                    return unknownResponse(action);
+                }
 
-        Optional<Appointment> existingAppointment =
-                appointmentRepository.findById(
-                        appointmentId
-                );
+                return new ConfirmActionResponse(
 
-        if (existingAppointment.isPresent()) {
+                        action.actionId(),
 
-            Appointment appointment =
-                    existingAppointment.get();
+                        PendingActionStatus.CONFIRMED,
 
-            if (appointment.getSource()
-                    != BookingSource.AI_CHAT) {
+                        "Your booking was completed successfully.",
 
-                throw new ResponseStatusException(
+                        null,
 
-                        HttpStatus.CONFLICT,
-
-                        "Appointment recovery requires staff assistance"
-                );
-            }
-
-            // Reconcile the session status.
-
-            if (status != PendingActionStatus.CONFIRMED) {
-
-                session.setPendingAction(
-
-                        action.withStatus(
-                                PendingActionStatus.CONFIRMED
+                        buildAppointmentDetails(
+                                appointment
                         )
                 );
-
-                session.setUpdatedAt(
-                        Instant.now()
-                );
-
-                chatSessionRepository.save(
-                        session
-                );
             }
 
-            // Return existing appointment details.
-            // Never rotate the management token here.
+            // Cancellation and rescheduling use
+            // the committed appointment snapshot.
+
+            if (result.appointment() == null) {
+
+                return unknownResponse(action);
+            }
+
+            return new ConfirmActionResponse(
+
+                    action.actionId(),
+
+                    PendingActionStatus.CONFIRMED,
+
+                    "The requested appointment operation was completed.",
+
+                    null,
+
+                    result.appointment()
+            );
+        }
+
+        // Support older confirmed booking actions
+        // created before executionResult was introduced.
+
+        if (status == PendingActionStatus.CONFIRMED) {
+
+            if (action.type()
+                    != PendingActionType.CREATE_BOOKING) {
+
+                return unknownResponse(action);
+            }
+
+            String appointmentId =
+                    transactionService.buildAppointmentId(
+                            action.actionId()
+                    );
+
+            Appointment appointment =
+                    appointmentRepository.findById(
+                            appointmentId
+                    ).orElse(null);
+
+            if (appointment == null
+
+                    || appointment.getSource()
+                            != BookingSource.AI_CHAT) {
+
+                return unknownResponse(action);
+            }
 
             return new ConfirmActionResponse(
 
@@ -192,27 +206,48 @@ public class ChatActionRecoveryService {
             );
         }
 
-        // A confirmed action without an appointment
-        // is an unexpected data inconsistency.
+        boolean recoverable =
 
-        if (status == PendingActionStatus.CONFIRMED) {
+                status == PendingActionStatus.PROCESSING
 
-            return new ConfirmActionResponse(
+                || status == PendingActionStatus.UNKNOWN;
 
-                    action.actionId(),
+        if (!recoverable) {
 
-                    PendingActionStatus.UNKNOWN,
-
-                    "The appointment record could not be verified. "
-                            + "Please contact salon staff.",
-
-                    null,
-
-                    null
-            );
+            return buildResponse(action);
         }
 
-        // Allow an active transaction time to finish.
+        // A result with an unresolved status indicates
+        // an unexpected data inconsistency.
+
+        if (action.executionResult() != null) {
+
+            return unknownResponse(action);
+        }
+
+        // Additional protection for older booking actions.
+
+        if (action.type()
+                == PendingActionType.CREATE_BOOKING) {
+
+            String appointmentId =
+                    transactionService.buildAppointmentId(
+                            action.actionId()
+                    );
+
+            Optional<Appointment> existing =
+                    appointmentRepository.findById(
+                            appointmentId
+                    );
+
+            if (existing.isPresent()) {
+
+                // Appointment existence alone is not
+                // sufficient to repair an inconsistent action.
+
+                return unknownResponse(action);
+            }
+        }
 
         Instant now = Instant.now();
 
@@ -225,29 +260,21 @@ public class ChatActionRecoveryService {
             return buildResponse(action);
         }
 
-        // Invalidate a stale unfinished action.
+        // Atomically fence an unfinished operation.
         //
-        // This write must commit in the same transaction
-        // as the appointment lookup.
-        //
-        // The original booking transaction also writes
-        // this session document. Both cannot successfully
-        // commit conflicting changes.
-
-        PendingAction failedAction =
-                action.withStatus(
-                        PendingActionStatus.FAILED
-                );
+        // The original transaction must update this
+        // same session document to commit successfully.
 
         session.setPendingAction(
-                failedAction
+
+                action.withStatus(
+                        PendingActionStatus.FAILED
+                )
         );
 
         session.setUpdatedAt(now);
 
-        chatSessionRepository.save(
-                session
-        );
+        chatSessionRepository.save(session);
 
         return new ConfirmActionResponse(
 
@@ -255,8 +282,8 @@ public class ChatActionRecoveryService {
 
                 PendingActionStatus.FAILED,
 
-                "The previous booking did not complete. "
-                        + "Please prepare a new appointment.",
+                "The previous operation did not complete. "
+                        + "Please retrieve your appointment and try again.",
 
                 null,
 
@@ -419,7 +446,29 @@ public class ChatActionRecoveryService {
         );
     }
 
-    // 4. Convert an internal action into a safe status response.
+    // 4. Return a safe response when the operation
+    // outcome cannot be reliably verified.
+
+    private ConfirmActionResponse unknownResponse(
+            PendingAction action
+    ) {
+
+        return new ConfirmActionResponse(
+
+                action.actionId(),
+
+                PendingActionStatus.UNKNOWN,
+
+                "The operation outcome requires further verification. "
+                        + "Please contact salon staff if the problem persists.",
+
+                null,
+
+                null
+        );
+    }
+
+    // 5. Convert an internal action into a safe status response.
 
     private ConfirmActionResponse buildResponse(
             PendingAction action

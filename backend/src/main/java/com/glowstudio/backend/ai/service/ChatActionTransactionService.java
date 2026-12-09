@@ -1,19 +1,25 @@
 package com.glowstudio.backend.ai.service;
 
+import com.glowstudio.backend.dto.AppointmentChangeExpectation;
+import com.glowstudio.backend.dto.AppointmentDetailsResponse;
 import com.glowstudio.backend.dto.BookingExpectation;
 import com.glowstudio.backend.dto.BookingRequest;
 import com.glowstudio.backend.dto.BookingResponse;
 import com.glowstudio.backend.dto.ConfirmActionRequest;
+import com.glowstudio.backend.dto.ConfirmActionResponse;
 
+import com.glowstudio.backend.model.ActionExecutionResult;
 import com.glowstudio.backend.model.BookingSource;
 import com.glowstudio.backend.model.ChatSession;
 import com.glowstudio.backend.model.PendingAction;
 import com.glowstudio.backend.model.PendingActionStatus;
 import com.glowstudio.backend.model.PendingActionType;
+import com.glowstudio.backend.model.VerifiedAppointment;
 
 import com.glowstudio.backend.repository.ChatSessionRepository;
 
 import com.glowstudio.backend.service.BookingTransactionService;
+import com.glowstudio.backend.service.AppointmentTransactionService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,11 +38,16 @@ public class ChatActionTransactionService {
 
     private final BookingTransactionService bookingTransactionService;
 
+    private final AppointmentTransactionService
+            appointmentTransactionService;
+
     public ChatActionTransactionService(
 
             ChatSessionRepository chatSessionRepository,
 
-            BookingTransactionService bookingTransactionService
+            BookingTransactionService bookingTransactionService,
+
+            AppointmentTransactionService appointmentTransactionService
 
     ) {
 
@@ -45,6 +56,9 @@ public class ChatActionTransactionService {
 
         this.bookingTransactionService =
                 bookingTransactionService;
+
+        this.appointmentTransactionService =
+                appointmentTransactionService;
     }
 
     // Retrieve a valid session.
@@ -144,12 +158,19 @@ public class ChatActionTransactionService {
             return expiredAction;
         }
 
-        if (action.type()
-                != PendingActionType.CREATE_BOOKING) {
+        // Cancellation and rescheduling require
+        // a valid verified appointment context.
 
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Unsupported appointment action"
+        if (action.type() == PendingActionType.CANCEL_BOOKING
+
+                || action.type()
+                        == PendingActionType.RESCHEDULE_BOOKING) {
+
+            requireVerifiedContext(
+
+                    session,
+
+                    action
             );
         }
 
@@ -169,10 +190,65 @@ public class ChatActionTransactionService {
         return processingAction;
     }
 
+    // Validate that the appointment verification
+    // is still active and matches the prepared action.
+
+    private VerifiedAppointment requireVerifiedContext(
+
+            ChatSession session,
+
+            PendingAction action
+
+    ) {
+
+        VerifiedAppointment verified =
+                session.getVerifiedAppointment();
+
+        if (verified == null
+
+                || verified.expiresAt() == null
+
+                || !verified.expiresAt()
+                        .isAfter(Instant.now())) {
+
+            throw new ResponseStatusException(
+
+                    HttpStatus.FORBIDDEN,
+
+                    "Appointment verification has expired. "
+                            + "Please verify your appointment again."
+            );
+        }
+
+        String expectedAppointmentId =
+                requireString(
+
+                        action.arguments(),
+
+                        "appointmentId"
+                );
+
+        if (!expectedAppointmentId.equals(
+                verified.appointmentId())) {
+
+            throw new ResponseStatusException(
+
+                    HttpStatus.FORBIDDEN,
+
+                    "The prepared action does not match "
+                            + "the verified appointment"
+            );
+        }
+
+        return verified;
+    }
+
     // Execute the actual appointment creation.
     //
     // Appointment creation, slot reservations and
     // action confirmation share one transaction.
+    //
+    // Retained for backward compatibility.
 
     @Transactional
     public BookingResponse executeBooking(
@@ -258,6 +334,222 @@ public class ChatActionTransactionService {
         chatSessionRepository.save(session);
 
         return booking;
+    }
+
+    // Unified execution for all three appointment actions.
+    //
+    // CREATE_BOOKING
+    // CANCEL_BOOKING
+    // RESCHEDULE_BOOKING
+    //
+    // Appointment changes and the confirmed action result
+    // are persisted inside the same MongoDB transaction.
+
+    @Transactional
+    public ConfirmActionResponse executeAction(
+            ConfirmActionRequest request
+    ) {
+
+        ChatSession session =
+                getValidSession(
+                        request.sessionId()
+                );
+
+        PendingAction action =
+                getMatchingAction(
+
+                        session,
+
+                        request.actionId()
+                );
+
+        if (action.status()
+                != PendingActionStatus.PROCESSING) {
+
+            throw new ResponseStatusException(
+
+                    HttpStatus.CONFLICT,
+
+                    "Appointment action is not processing"
+            );
+        }
+
+        BookingResponse booking = null;
+
+        AppointmentDetailsResponse appointment = null;
+
+        String appointmentId;
+
+        String message;
+
+        switch (action.type()) {
+
+            case CREATE_BOOKING -> {
+
+                BookingRequest bookingRequest =
+                        buildBookingRequest(action);
+
+                BookingExpectation expectation =
+                        buildBookingExpectation(action);
+
+                appointmentId =
+                        buildAppointmentId(
+                                action.actionId()
+                        );
+
+                booking =
+                        bookingTransactionService.createBooking(
+
+                                bookingRequest,
+
+                                BookingSource.AI_CHAT,
+
+                                expectation,
+
+                                appointmentId
+                        );
+
+                message =
+                        "Your appointment has been booked successfully.";
+            }
+
+            case CANCEL_BOOKING -> {
+
+                VerifiedAppointment verified =
+                        requireVerifiedContext(
+
+                                session,
+
+                                action
+                        );
+
+                AppointmentChangeExpectation expectation =
+                        buildChangeExpectation(action);
+
+                appointment =
+                        appointmentTransactionService
+                                .cancelVerifiedAppointment(
+
+                                        verified,
+
+                                        expectation
+                                );
+
+                appointmentId =
+                        appointment.appointmentId();
+
+                message =
+                        "Your appointment has been cancelled successfully.";
+            }
+
+            case RESCHEDULE_BOOKING -> {
+
+                VerifiedAppointment verified =
+                        requireVerifiedContext(
+
+                                session,
+
+                                action
+                        );
+
+                AppointmentChangeExpectation expectation =
+                        buildChangeExpectation(action);
+
+                Instant newStartTime =
+                        Instant.parse(
+
+                                requireString(
+
+                                        action.arguments(),
+
+                                        "newStartTime"
+                                )
+                        );
+
+                Instant newEndTime =
+                        Instant.parse(
+
+                                requireString(
+
+                                        action.arguments(),
+
+                                        "newEndTime"
+                                )
+                        );
+
+                appointment =
+                        appointmentTransactionService
+                                .rescheduleVerifiedAppointment(
+
+                                        verified,
+
+                                        expectation,
+
+                                        newStartTime,
+
+                                        newEndTime
+                                );
+
+                appointmentId =
+                        appointment.appointmentId();
+
+                message =
+                        "Your appointment has been rescheduled successfully.";
+            }
+
+            default -> throw new ResponseStatusException(
+
+                    HttpStatus.BAD_REQUEST,
+
+                    "Unsupported appointment action"
+            );
+        }
+
+        Instant now = Instant.now();
+
+        // Store the execution result for status checks
+        // and transaction recovery.
+
+        ActionExecutionResult executionResult =
+                new ActionExecutionResult(
+
+                        appointmentId,
+
+                        appointment,
+
+                        now
+                );
+
+        session.setPendingAction(
+
+                action.withExecutionResult(
+                        executionResult
+                )
+        );
+
+        session.setUpdatedAt(now);
+
+        session.setExpiresAt(
+                now.plus(Duration.ofHours(24))
+        );
+
+        // Appointment changes and the action result
+        // must commit in the same MongoDB transaction.
+
+        chatSessionRepository.save(session);
+
+        return new ConfirmActionResponse(
+
+                action.actionId(),
+
+                PendingActionStatus.CONFIRMED,
+
+                message,
+
+                booking,
+
+                appointment
+        );
     }
 
     // Reject an appointment action.
@@ -468,6 +760,53 @@ public class ChatActionTransactionService {
         );
     }
 
+    // Reconstruct the original appointment state.
+    //
+    // Prevent an outdated pending action from modifying
+    // an appointment that has already changed.
+
+    private AppointmentChangeExpectation
+            buildChangeExpectation(
+                    PendingAction action
+            ) {
+
+        Map<String, Object> arguments =
+                action.arguments();
+
+        return new AppointmentChangeExpectation(
+
+                Instant.parse(
+
+                        requireString(
+
+                                arguments,
+
+                                "originalStartTime"
+                        )
+                ),
+
+                Instant.parse(
+
+                        requireString(
+
+                                arguments,
+
+                                "originalEndTime"
+                        )
+                ),
+
+                Instant.parse(
+
+                        requireString(
+
+                                arguments,
+
+                                "originalUpdatedAt"
+                        )
+                )
+        );
+    }
+
     // Generate a deterministic appointment ID.
 
     public String buildAppointmentId(
@@ -476,6 +815,8 @@ public class ChatActionTransactionService {
 
         return "ai-" + actionId;
     }
+
+    // Retrieve a required server-stored argument.
 
     private String requireString(
 
@@ -498,6 +839,8 @@ public class ChatActionTransactionService {
 
         return text;
     }
+
+    // Retrieve an optional server-stored argument.
 
     private String optionalString(
 

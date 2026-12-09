@@ -1,7 +1,6 @@
 package com.glowstudio.backend.ai.service;
 
 import com.glowstudio.backend.dto.BookingCredentialResponse;
-import com.glowstudio.backend.dto.BookingResponse;
 import com.glowstudio.backend.dto.ConfirmActionRequest;
 import com.glowstudio.backend.dto.ConfirmActionResponse;
 
@@ -54,7 +53,7 @@ public class ChatActionManager {
                 recoveryService;
     }
 
-    // 1. Confirm a prepared appointment.
+    // 1. Confirm a prepared appointment action.
 
     public ConfirmActionResponse confirm(
             ConfirmActionRequest request
@@ -72,7 +71,7 @@ public class ChatActionManager {
                 );
 
         // Do not execute previously processed actions.
-        // Reconcile their current booking status instead.
+        // Reconcile their current status instead.
 
         if (existingAction.status()
                 != PendingActionStatus.PENDING) {
@@ -105,7 +104,7 @@ public class ChatActionManager {
             );
         }
 
-        // Retry the complete booking transaction
+        // Retry the complete appointment action transaction
         // only for known transient failures.
 
         for (int attempt = 1;
@@ -114,22 +113,13 @@ public class ChatActionManager {
 
             try {
 
-                BookingResponse booking =
-                        transactionService.executeBooking(
-                                request
-                        );
+                // Unified execution supports:
+                // CREATE_BOOKING
+                // CANCEL_BOOKING
+                // RESCHEDULE_BOOKING
 
-                return new ConfirmActionResponse(
-
-                        request.actionId(),
-
-                        PendingActionStatus.CONFIRMED,
-
-                        "Your appointment has been booked successfully.",
-
-                        booking,
-
-                        null
+                return transactionService.executeAction(
+                        request
                 );
 
             } catch (RuntimeException exception) {
@@ -177,8 +167,10 @@ public class ChatActionManager {
                 }
 
                 // Handle slot reservation conflicts.
+                // Applies to both new bookings and rescheduling.
 
                 if (exception instanceof BookingConflictException
+
                         || exception instanceof DuplicateKeyException) {
 
                     return finishFailure(
@@ -187,8 +179,8 @@ public class ChatActionManager {
 
                             PendingActionStatus.FAILED,
 
-                            "The selected appointment is no longer available. "
-                                    + "Please choose another slot."
+                            "The requested time slot is no longer available. "
+                                    + "Please check availability and prepare a new action."
                     );
                 }
 
@@ -389,7 +381,7 @@ public class ChatActionManager {
     }
 
     // 5. Persist a failure outcome without overwriting
-    // an already confirmed appointment.
+    // an already confirmed appointment action.
 
     private ConfirmActionResponse finishFailure(
 
