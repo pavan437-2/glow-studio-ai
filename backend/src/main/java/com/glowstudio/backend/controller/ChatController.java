@@ -7,6 +7,7 @@ import com.glowstudio.backend.dto.ChatRequest;
 import com.glowstudio.backend.dto.ChatResponse;
 import com.glowstudio.backend.dto.ConfirmActionRequest;
 import com.glowstudio.backend.dto.ConfirmActionResponse;
+import com.glowstudio.backend.dto.BookingCredentialResponse;
 
 import jakarta.validation.Valid;
 
@@ -38,7 +39,7 @@ public class ChatController {
                 chatActionManager;
     }
 
-    // Existing conversation endpoint.
+    // 1. Send a message to the AI booking assistant.
 
     @PostMapping("/message")
     public ChatResponse sendMessage(
@@ -54,10 +55,10 @@ public class ChatController {
         );
     }
 
-    // Explicit appointment confirmation.
+    // 2. Confirm a prepared appointment.
 
     @PostMapping("/confirm")
-    public ConfirmActionResponse confirmAction(
+    public ConfirmActionResponse confirm(
 
             @Valid
             @RequestBody
@@ -70,10 +71,10 @@ public class ChatController {
         );
     }
 
-    // Reject a prepared appointment.
+    // 3. Reject a prepared appointment.
 
     @PostMapping("/reject")
-    public ConfirmActionResponse rejectAction(
+    public ConfirmActionResponse reject(
 
             @Valid
             @RequestBody
@@ -86,10 +87,10 @@ public class ChatController {
         );
     }
 
-    // Retrieve current action status.
+    // 4. Retrieve and reconcile appointment action status.
 
     @PostMapping("/action-status")
-    public ConfirmActionResponse getActionStatus(
+    public ConfirmActionResponse getStatus(
 
             @Valid
             @RequestBody
@@ -98,6 +99,25 @@ public class ChatController {
     ) {
 
         return chatActionManager.getStatus(
+                request
+        );
+    }
+
+    // 5. Explicitly recover booking management credentials.
+    //
+    // This operation generates a new management token
+    // and invalidates the previous token.
+
+    @PostMapping("/recover-credentials")
+    public BookingCredentialResponse recoverCredentials(
+
+            @Valid
+            @RequestBody
+            ConfirmActionRequest request
+
+    ) {
+
+        return chatActionManager.recoverCredentials(
                 request
         );
     }

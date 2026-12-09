@@ -1,5 +1,6 @@
 package com.glowstudio.backend.ai.service;
 
+import com.glowstudio.backend.dto.BookingCredentialResponse;
 import com.glowstudio.backend.dto.BookingResponse;
 import com.glowstudio.backend.dto.ConfirmActionRequest;
 import com.glowstudio.backend.dto.ConfirmActionResponse;
@@ -36,17 +37,24 @@ public class ChatActionManager {
 
     private final ChatActionTransactionService transactionService;
 
+    private final ChatActionRecoveryService recoveryService;
+
     public ChatActionManager(
 
-            ChatActionTransactionService transactionService
+            ChatActionTransactionService transactionService,
+
+            ChatActionRecoveryService recoveryService
 
     ) {
 
         this.transactionService =
                 transactionService;
+
+        this.recoveryService =
+                recoveryService;
     }
 
-    // Confirm a prepared appointment.
+    // 1. Confirm a prepared appointment.
 
     public ConfirmActionResponse confirm(
             ConfirmActionRequest request
@@ -64,13 +72,12 @@ public class ChatActionManager {
                 );
 
         // Do not execute previously processed actions.
+        // Reconcile their current booking status instead.
 
         if (existingAction.status()
                 != PendingActionStatus.PENDING) {
 
-            return buildStatusResponse(
-                    existingAction
-            );
+            return getStatus(request);
         }
 
         PendingAction claimedAction;
@@ -228,7 +235,7 @@ public class ChatActionManager {
         );
     }
 
-    // Reject a prepared appointment.
+    // 2. Reject a prepared appointment.
 
     public ConfirmActionResponse reject(
             ConfirmActionRequest request
@@ -252,29 +259,136 @@ public class ChatActionManager {
         }
     }
 
-    // Retrieve current appointment action status.
+    // 3. Retrieve and reconcile appointment action status.
 
     public ConfirmActionResponse getStatus(
             ConfirmActionRequest request
     ) {
 
-        ChatSession session =
-                transactionService.getValidSession(
-                        request.sessionId()
+        for (int attempt = 1;
+             attempt <= MAX_ATTEMPTS;
+             attempt++) {
+
+            try {
+
+                return recoveryService.reconcile(
+                        request
                 );
 
-        PendingAction action =
-                transactionService.getMatchingAction(
+            } catch (RuntimeException exception) {
 
-                        session,
+                // Never blindly retry an uncertain commit.
 
-                        request.actionId()
+                if (hasMongoLabel(
+
+                        exception,
+
+                        "UnknownTransactionCommitResult"
+
+                )) {
+
+                    break;
+                }
+
+                // Retry known transient transaction failures.
+
+                boolean retryable =
+
+                        exception instanceof
+                                OptimisticLockingFailureException
+
+                        || hasMongoLabel(
+
+                                exception,
+
+                                "TransientTransactionError"
+                        );
+
+                if (retryable
+                        && attempt < MAX_ATTEMPTS) {
+
+                    continue;
+                }
+
+                // Preserve validation errors.
+
+                if (exception instanceof
+                        ResponseStatusException) {
+
+                    throw exception;
+                }
+
+                logger.warn(
+
+                        "AI booking reconciliation failed: {}",
+
+                        exception.getClass().getSimpleName()
                 );
 
-        return buildStatusResponse(action);
+                break;
+            }
+        }
+
+        return new ConfirmActionResponse(
+
+                request.actionId(),
+
+                PendingActionStatus.UNKNOWN,
+
+                "The booking outcome could not be verified. "
+                        + "Please check again shortly.",
+
+                null,
+
+                null
+        );
     }
 
-    // Persist a failure outcome without overwriting
+    // 4. Explicitly recover booking management credentials.
+    //
+    // Do not automatically retry token rotation after
+    // an uncertain transaction outcome.
+
+    public BookingCredentialResponse recoverCredentials(
+            ConfirmActionRequest request
+    ) {
+
+        try {
+
+            return recoveryService.recoverCredentials(
+                    request
+            );
+
+        } catch (ResponseStatusException exception) {
+
+            // Preserve known validation errors.
+
+            throw exception;
+
+        } catch (RuntimeException exception) {
+
+            // Log only the exception type.
+            // Never log raw management tokens.
+
+            logger.warn(
+
+                    "Booking credential recovery failed: {}",
+
+                    exception.getClass().getSimpleName()
+            );
+
+            throw new ResponseStatusException(
+
+                    HttpStatus.SERVICE_UNAVAILABLE,
+
+                    "Credential recovery could not be verified. "
+                            + "Please check the appointment status "
+                            + "before requesting new credentials."
+            );
+        }
+    }
+
+    // 5. Persist a failure outcome without overwriting
     // an already confirmed appointment.
 
     private ConfirmActionResponse finishFailure(
@@ -340,7 +454,7 @@ public class ChatActionManager {
         }
     }
 
-    // Convert an internal action into a safe response.
+    // 6. Convert an internal action into a safe response.
 
     private ConfirmActionResponse buildStatusResponse(
             PendingAction action
@@ -396,7 +510,7 @@ public class ChatActionManager {
         );
     }
 
-    // Inspect MongoDB error labels.
+    // 7. Inspect MongoDB error labels.
 
     private boolean hasMongoLabel(
 
