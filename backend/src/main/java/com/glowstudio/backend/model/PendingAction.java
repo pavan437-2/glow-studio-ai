@@ -20,4 +20,26 @@ public record PendingAction(
         Instant expiresAt
 
 ) {
+
+    public PendingAction withStatus(
+            PendingActionStatus newStatus
+    ) {
+
+        return new PendingAction(
+
+                actionId,
+
+                type,
+
+                newStatus,
+
+                arguments,
+
+                summary,
+
+                createdAt,
+
+                expiresAt
+        );
+    }
 }
