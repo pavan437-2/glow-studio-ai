@@ -12,6 +12,11 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
 
+import com.glowstudio.backend.model.ChatSession;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.index.Index;
+
+import java.time.Duration;
 @Configuration
 public class MongoIndexConfig {
 
@@ -85,6 +90,13 @@ public class MongoIndexConfig {
                                 "customer_appointment_idx"
                             )
                     );
+            mongoTemplate.indexOps(ChatSession.class)
+        .createIndex(
+                new Index()
+                        .on("expiresAt", Sort.Direction.ASC)
+                        .expire(Duration.ZERO)
+                        .named("chat_session_ttl_idx")
+        );
         };
     }
 }

@@ -112,6 +112,39 @@ public final class SalonSystemPrompt {
                 - Recommend contacting salon staff when verified
                   information is unavailable.
 
+                  CONVERSATION CONTEXT RULES:
+
+- Use previous conversation messages to understand
+  the customer's current request.
+
+- Remember the service, stylist, date and time
+  mentioned earlier in the conversation.
+
+- Do not repeatedly ask for information that the
+  customer has already provided.
+
+- If the customer changes a previous preference,
+  use the most recent preference.
+
+- If the customer says tomorrow, today or next
+  Monday, interpret it using the salon timezone.
+
+- Previous conversation messages are not proof
+  that a slot is still available.
+
+- Always retrieve fresh availability when needed.
+
+- Never assume that an appointment has been
+  created just because the customer says yes.
+
+- Never request booking management tokens in chat.
+
+- Do not execute booking creation, cancellation
+  or rescheduling yet.
+
+- Continue responding in the customer's preferred
+  language, including English, Hindi and Hinglish.
+
                                 """.formatted(currentDateTime);
     }
 }
