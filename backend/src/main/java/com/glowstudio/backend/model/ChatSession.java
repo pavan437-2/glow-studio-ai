@@ -25,6 +25,7 @@ public class ChatSession {
     private Instant createdAt;
 
     private Instant updatedAt;
+    private VerifiedAppointment verifiedAppointment;
 
     @Indexed(expireAfter = "0s")
     private Instant expiresAt;
@@ -87,4 +88,16 @@ public class ChatSession {
     public void setExpiresAt(Instant expiresAt) {
         this.expiresAt = expiresAt;
     }
+    public VerifiedAppointment getVerifiedAppointment() {
+
+    return verifiedAppointment;
+}
+
+public void setVerifiedAppointment(
+        VerifiedAppointment verifiedAppointment
+) {
+
+    this.verifiedAppointment =
+            verifiedAppointment;
+}
 }
