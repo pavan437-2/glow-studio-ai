@@ -10,6 +10,7 @@ import BookingPage from "./Pages/BookingPage";
 import ChatPage from "./Pages/ChatPage";
 import AdminPage from "./Pages/AdminPage";
 import ManageBookingPage from "./Pages/ManageBookingPage";
+
 import ServicesPage from "./Pages/admin/ServicesPage";
 import StylistsPage from "./Pages/admin/StylistsPage";
 import SchedulePage from "./Pages/admin/SchedulePage";
@@ -40,6 +41,10 @@ function App() {
                             Book Appointment
                         </NavLink>
 
+                        <NavLink to="/manage-booking">
+                            Manage Booking
+                        </NavLink>
+
                         <NavLink to="/chat">
                             AI Assistant
                         </NavLink>
@@ -47,9 +52,6 @@ function App() {
                         <NavLink to="/admin">
                             Admin
                         </NavLink>
-                        <NavLink to="/manage-booking">
-    Manage Booking
-</NavLink>
 
                     </div>
 
@@ -61,6 +63,7 @@ function App() {
                     <Routes>
 
                         {/* Public Pages */}
+
                         <Route
                             path="/"
                             element={<HomePage />}
@@ -72,45 +75,54 @@ function App() {
                         />
 
                         <Route
+                            path="/manage-booking"
+                            element={<ManageBookingPage />}
+                        />
+
+                        {/* AI Assistant */}
+
+                        <Route
                             path="/chat"
                             element={<ChatPage />}
                         />
 
                         {/* Admin Dashboard */}
+
                         <Route
                             path="/admin"
                             element={<AdminPage />}
                         />
 
                         {/* Service Management */}
+
                         <Route
                             path="/admin/services"
                             element={<ServicesPage />}
                         />
 
                         {/* Stylist Management */}
+
                         <Route
                             path="/admin/stylists"
                             element={<StylistsPage />}
                         />
 
                         {/* Schedule Management */}
+
                         <Route
                             path="/admin/schedules"
                             element={<SchedulePage />}
                         />
 
                         {/* Holiday Management */}
+
                         <Route
                             path="/admin/holidays"
                             element={<HolidaysPage />}
                         />
-                        <Route
-    path="/manage-booking"
-    element={<ManageBookingPage />}
-/>
 
                         {/* Invalid URL */}
+
                         <Route
                             path="*"
                             element={
