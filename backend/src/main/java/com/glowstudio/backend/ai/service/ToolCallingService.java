@@ -3,15 +3,24 @@ package com.glowstudio.backend.ai.service;
 import com.glowstudio.backend.ai.client.GeminiClient;
 import com.glowstudio.backend.ai.client.GeminiResponseParser;
 import com.glowstudio.backend.ai.prompt.SalonSystemPrompt;
+
+import com.glowstudio.backend.ai.rag.tool.GroundedChatAnswer;
+import com.glowstudio.backend.ai.rag.tool.GroundedChatAnswerService;
+import com.glowstudio.backend.ai.rag.tool.KnowledgeEvidenceRegistry;
+
 import com.glowstudio.backend.ai.tool.BookingToolDefinitions;
 import com.glowstudio.backend.ai.tool.BookingToolExecutor;
 import com.glowstudio.backend.ai.tool.ToolExecutionContext;
+
+import com.glowstudio.backend.dto.KnowledgeCitation;
 
 import com.glowstudio.backend.model.ChatMessage;
 import com.glowstudio.backend.model.PendingAction;
 import com.glowstudio.backend.model.VerifiedAppointment;
 
 import org.springframework.stereotype.Service;
+
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 
@@ -31,17 +40,34 @@ public class ToolCallingService {
 
     private final BookingToolExecutor bookingToolExecutor;
 
+    private final GroundedChatAnswerService
+            groundedChatAnswerService;
+
+    private final ObjectMapper objectMapper;
+
     public ToolCallingService(
+
             GeminiClient geminiClient,
-            BookingToolExecutor bookingToolExecutor
+
+            BookingToolExecutor bookingToolExecutor,
+
+            GroundedChatAnswerService groundedChatAnswerService,
+
+            ObjectMapper objectMapper
+
     ) {
 
         this.geminiClient = geminiClient;
 
         this.bookingToolExecutor = bookingToolExecutor;
+
+        this.groundedChatAnswerService =
+                groundedChatAnswerService;
+
+        this.objectMapper = objectMapper;
     }
 
-    // Result returned after completing the tool-calling loop.
+    // Final result returned by the tool-calling loop.
 
     public record ToolChatResult(
 
@@ -49,28 +75,63 @@ public class ToolCallingService {
 
             List<String> executedTools,
 
-            PendingAction pendingAction
+            PendingAction pendingAction,
+
+            List<KnowledgeCitation> citations
 
     ) {
 
-        // Maintains compatibility with existing responses
-        // that do not contain a pending action.
+        public ToolChatResult {
+
+            executedTools = executedTools == null
+                    ? List.of()
+                    : List.copyOf(executedTools);
+
+            citations = citations == null
+                    ? List.of()
+                    : List.copyOf(citations);
+        }
+
+        // Backward compatibility for read-only responses.
 
         public ToolChatResult(
+
                 String reply,
+
                 List<String> executedTools
+
         ) {
 
             this(
                     reply,
                     executedTools,
-                    null
+                    null,
+                    List.of()
+            );
+        }
+
+        // Backward compatibility for pending actions.
+
+        public ToolChatResult(
+
+                String reply,
+
+                List<String> executedTools,
+
+                PendingAction pendingAction
+
+        ) {
+
+            this(
+                    reply,
+                    executedTools,
+                    pendingAction,
+                    List.of()
             );
         }
     }
 
-    // Existing single-message method.
-    // Used by /api/ai/test-tools.
+    // Development endpoint.
     // Only read-only tools are allowed.
 
     public ToolChatResult chat(String message) {
@@ -87,9 +148,7 @@ public class ToolCallingService {
         );
     }
 
-    // Persistent conversation method.
-    // Booking preparation is allowed.
-    // No verified appointment context is provided.
+    // Persistent conversation without verified appointment.
 
     public ToolChatResult chat(
 
@@ -111,8 +170,7 @@ public class ToolCallingService {
         );
     }
 
-    // Persistent conversation with verified appointment access.
-    // Supports booking, cancellation and rescheduling preparation.
+    // Persistent conversation with verified appointment.
 
     public ToolChatResult chat(
 
@@ -136,7 +194,7 @@ public class ToolCallingService {
         );
     }
 
-    // Main tool-calling implementation.
+    // Main Gemini function-calling implementation.
 
     private ToolChatResult chat(
 
@@ -150,9 +208,6 @@ public class ToolCallingService {
 
     ) {
 
-        // Check whether the verified appointment context
-        // is present and has not expired.
-
         boolean appointmentVerified =
 
                 verifiedAppointment != null
@@ -160,8 +215,8 @@ public class ToolCallingService {
                 && verifiedAppointment.expiresAt()
                         .isAfter(Instant.now());
 
-        // Create a separate execution context for each request.
-        // Expired verification is not passed into the tools.
+        // Create a separate tool execution context
+        // for the current customer request.
 
         ToolExecutionContext context =
 
@@ -178,6 +233,12 @@ public class ToolCallingService {
 
                         : null;
 
+        // Create a separate evidence registry
+        // for every customer message.
+
+        KnowledgeEvidenceRegistry evidenceRegistry =
+                new KnowledgeEvidenceRegistry();
+
         List<Map<String, Object>> contents =
                 new ArrayList<>();
 
@@ -186,41 +247,75 @@ public class ToolCallingService {
         for (ChatMessage previousMessage : history) {
 
             if (!"user".equals(previousMessage.role())
+
                     && !"model".equals(previousMessage.role())) {
 
                 continue;
             }
 
-            contents.add(
-                    Map.of(
-                            "role", previousMessage.role(),
+            String previousContent =
+                    previousMessage.content();
 
-                            "parts", List.of(
+            // Previous source identifiers belong to older turns.
+            // Remove them from model history to avoid citation reuse.
+            // Stored MongoDB messages remain unchanged.
+
+            if ("model".equals(previousMessage.role())) {
+
+                previousContent =
+                        previousContent.replaceAll(
+                                "\\[S\\d+\\]",
+                                ""
+                        ).trim();
+            }
+
+            if (previousContent.isBlank()) {
+
+                continue;
+            }
+
+            contents.add(
+
+                    Map.of(
+
+                            "role",
+                            previousMessage.role(),
+
+                            "parts",
+                            List.of(
+
                                     Map.of(
+
                                             "text",
-                                            previousMessage.content()
+
+                                            previousContent
                                     )
                             )
                     )
             );
         }
 
-        // Add the current customer message.
+        // Add current customer message.
 
         contents.add(
-                Map.of(
-                        "role", "user",
 
-                        "parts", List.of(
+                Map.of(
+
+                        "role",
+                        "user",
+
+                        "parts",
+                        List.of(
+
                                 Map.of(
+
                                         "text",
+
                                         message
                                 )
                         )
                 )
         );
-
-        // Track executed tools.
 
         List<String> executedTools =
                 new ArrayList<>();
@@ -228,35 +323,42 @@ public class ToolCallingService {
         // Execute Gemini function-calling rounds.
 
         for (int round = 0;
+
              round <= MAX_TOOL_ROUNDS;
+
              round++) {
 
             Map<String, Object> request =
                     new LinkedHashMap<>();
 
-            // Add system instructions.
+            // Add existing salon and RAG instructions.
 
             request.put(
+
                     "systemInstruction",
+
                     Map.of(
-                            "parts", List.of(
+
+                            "parts",
+
+                            List.of(
+
                                     Map.of(
+
                                             "text",
+
                                             SalonSystemPrompt.build()
                                     )
                             )
                     )
             );
 
-            // Add conversation history and current message.
-
             request.put(
                     "contents",
                     contents
             );
 
-            // Select tools based on the execution mode
-            // and verified appointment access.
+            // Select available tools based on permissions.
 
             request.put(
 
@@ -271,12 +373,14 @@ public class ToolCallingService {
                             : BookingToolDefinitions.getTools()
             );
 
-            // Allow Gemini to automatically select tools.
-
             request.put(
+
                     "toolConfig",
+
                     Map.of(
+
                             "functionCallingConfig",
+
                             Map.of(
                                     "mode",
                                     "AUTO"
@@ -284,40 +388,43 @@ public class ToolCallingService {
                     )
             );
 
-            // Configure model generation.
-
             request.put(
+
                     "generationConfig",
+
                     Map.of(
-                            "temperature", 0.2,
-                            "maxOutputTokens", 2048
+
+                            "temperature",
+                            0.2,
+
+                            "maxOutputTokens",
+                            2048
                     )
             );
 
-            // Send the request to Gemini.
+            // Send request to Gemini.
 
             Map<String, Object> response =
                     geminiClient.generateContent(
                             request
                     );
 
-            // Extract the original Gemini model content.
+            // Preserve original Gemini model content.
 
             Map<String, Object> modelContent =
                     GeminiResponseParser.getModelContent(
                             response
                     );
 
-            // Extract requested function calls.
-
             List<GeminiResponseParser.FunctionCall>
                     functionCalls =
+
                     GeminiResponseParser.getFunctionCalls(
                             modelContent
                     );
 
-            // If no tools are requested,
-            // return Gemini's final text response.
+            // No function calls means Gemini has
+            // generated its final text response.
 
             if (functionCalls.isEmpty()) {
 
@@ -326,19 +433,30 @@ public class ToolCallingService {
                                 modelContent
                         );
 
-                if (reply == null || reply.isBlank()) {
+                // Validate citations against evidence
+                // retrieved during this customer message.
 
-                    reply = "I'm sorry, I couldn't generate "
-                            + "a response. Please try again.";
-                }
+                GroundedChatAnswer groundedAnswer =
+                        groundedChatAnswerService.validate(
+
+                                reply,
+
+                                evidenceRegistry
+                        );
 
                 return new ToolChatResult(
-                        reply,
-                        List.copyOf(executedTools)
+
+                        groundedAnswer.reply(),
+
+                        List.copyOf(executedTools),
+
+                        null,
+
+                        groundedAnswer.citations()
                 );
             }
 
-            // Prevent unlimited tool-calling rounds.
+            // Prevent unlimited function-calling rounds.
 
             if (round >= MAX_TOOL_ROUNDS) {
 
@@ -348,21 +466,23 @@ public class ToolCallingService {
             // Prevent excessive tool executions.
 
             if (executedTools.size()
+
                     + functionCalls.size()
+
                     > MAX_TOTAL_TOOL_CALLS) {
 
                 break;
             }
 
-            // Preserve original Gemini model content,
-            // including function calls and thought signatures.
+            // Preserve original model content, including
+            // function calls and Gemini thought signatures.
 
             contents.add(modelContent);
 
             List<Map<String, Object>> functionResponseParts =
                     new ArrayList<>();
 
-            // Execute requested tools.
+            // Execute requested functions.
 
             for (GeminiResponseParser.FunctionCall functionCall
                     : functionCalls) {
@@ -373,22 +493,33 @@ public class ToolCallingService {
                 Map<String, Object> arguments =
                         functionCall.arguments();
 
-                // Execute the tool with the request-specific context.
-
                 Map<String, Object> toolResult =
                         bookingToolExecutor.execute(
+
                                 toolName,
+
                                 arguments,
+
                                 context
                         );
 
                 executedTools.add(toolName);
 
-                // If an appointment action has been prepared,
-                // stop the Gemini tool-calling loop immediately.
-                //
-                // Return a deterministic response based on
-                // the prepared action type.
+                // Register retrieved knowledge evidence.
+                // Other tool responses remain unchanged.
+
+                toolResult =
+                        evidenceRegistry.registerToolResponse(
+
+                                toolName,
+
+                                toolResult,
+
+                                objectMapper
+                        );
+
+                // Preserve the existing deterministic
+                // appointment confirmation behavior.
 
                 if (context != null
 
@@ -415,56 +546,73 @@ public class ToolCallingService {
                                         + "Please review and confirm the rescheduling.";
                     };
 
+                    // No citations are required for
+                    // deterministic confirmation messages.
+
                     return new ToolChatResult(
 
                             reply,
 
                             List.copyOf(executedTools),
 
-                            action
+                            action,
+
+                            List.of()
                     );
                 }
 
-                // Prepare the normal function response.
+                // Prepare the Gemini function response.
 
                 Map<String, Object> functionResponse =
                         new LinkedHashMap<>();
 
                 functionResponse.put(
+
                         "name",
+
                         toolName
                 );
 
                 functionResponse.put(
+
                         "response",
+
                         toolResult
                 );
 
-                // Preserve the function call ID when available.
+                // Preserve Gemini function call ID.
 
                 if (functionCall.id() != null
+
                         && !functionCall.id().isBlank()) {
 
                     functionResponse.put(
+
                             "id",
+
                             functionCall.id()
                     );
                 }
 
                 functionResponseParts.add(
+
                         Map.of(
+
                                 "functionResponse",
+
                                 functionResponse
                         )
                 );
             }
 
-            // Add tool responses to the conversation.
-            // Gemini receives them in the next iteration.
+            // Add tool responses to conversation context.
 
             contents.add(
+
                     Map.of(
-                            "role", "user",
+
+                            "role",
+                            "user",
 
                             "parts",
                             functionResponseParts
@@ -480,7 +628,11 @@ public class ToolCallingService {
                         + "processing than expected. "
                         + "Please try asking in a simpler way.",
 
-                List.copyOf(executedTools)
+                List.copyOf(executedTools),
+
+                null,
+
+                List.of()
         );
     }
 }

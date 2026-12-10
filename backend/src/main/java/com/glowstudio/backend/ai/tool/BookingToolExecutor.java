@@ -3,6 +3,9 @@ package com.glowstudio.backend.ai.tool;
 import com.glowstudio.backend.ai.service.PendingActionManager;
 import com.glowstudio.backend.ai.service.AppointmentActionPreparationService;
 
+import com.glowstudio.backend.ai.rag.tool.KnowledgeSearchTool;
+import com.glowstudio.backend.ai.rag.tool.KnowledgeToolResult;
+
 import com.glowstudio.backend.dto.AvailabilityResponse;
 import com.glowstudio.backend.dto.BookingRequest;
 
@@ -17,6 +20,10 @@ import com.glowstudio.backend.service.AvailabilityManager;
 
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,6 +47,10 @@ public class BookingToolExecutor {
     private final AppointmentActionPreparationService
             appointmentActionPreparationService;
 
+    private final KnowledgeSearchTool knowledgeSearchTool;
+
+    private final ObjectMapper objectMapper;
+
     public BookingToolExecutor(
 
             SalonServiceManager salonServiceManager,
@@ -51,7 +62,11 @@ public class BookingToolExecutor {
             PendingActionManager pendingActionManager,
 
             AppointmentActionPreparationService
-                    appointmentActionPreparationService
+                    appointmentActionPreparationService,
+
+            KnowledgeSearchTool knowledgeSearchTool,
+
+            ObjectMapper objectMapper
 
     ) {
 
@@ -65,6 +80,10 @@ public class BookingToolExecutor {
 
         this.appointmentActionPreparationService =
                 appointmentActionPreparationService;
+
+        this.knowledgeSearchTool = knowledgeSearchTool;
+
+        this.objectMapper = objectMapper;
     }
 
     // Existing read-only tool execution method.
@@ -99,6 +118,17 @@ public class BookingToolExecutor {
 
                 case "get_availability" ->
                         getAvailability(safeArguments);
+
+                case "search_knowledge" ->
+                        objectMapper.convertValue(
+
+                                executeKnowledgeSearch(
+                                        safeArguments
+                                ),
+
+                                new TypeReference<
+                                        Map<String, Object>>() {}
+                        );
 
                 default ->
                         error("Unknown or unsupported tool");
@@ -136,7 +166,7 @@ public class BookingToolExecutor {
     }
 
     // Session-based tool execution method.
-    // Supports booking, cancellation and rescheduling preparation.
+    // Supports booking, cancellation and rescheduling.
 
     public Map<String, Object> execute(
 
@@ -155,9 +185,7 @@ public class BookingToolExecutor {
 
         Map<String, Object> safeArguments =
                 arguments == null
-
                         ? Map.of()
-
                         : arguments;
 
         try {
@@ -169,23 +197,17 @@ public class BookingToolExecutor {
                     requirePreparationContext(context);
 
                     yield prepareBooking(
-
                             safeArguments,
-
                             context
                     );
                 }
 
                 case "get_verified_appointment" ->
-
                         getVerifiedAppointment(context);
 
                 case "get_reschedule_availability" ->
-
                         getRescheduleAvailability(
-
                                 safeArguments,
-
                                 context
                         );
 
@@ -201,17 +223,13 @@ public class BookingToolExecutor {
                     requirePreparationContext(context);
 
                     yield prepareReschedule(
-
                             safeArguments,
-
                             context
                     );
                 }
 
                 default -> execute(
-
                         toolName,
-
                         safeArguments
                 );
             };
@@ -630,7 +648,7 @@ public class BookingToolExecutor {
 
             throw new ResponseStatusException(
 
-                    org.springframework.http.HttpStatus.CONFLICT,
+                    HttpStatus.CONFLICT,
 
                     "An appointment action is already prepared"
             );
@@ -649,7 +667,7 @@ public class BookingToolExecutor {
 
             throw new ResponseStatusException(
 
-                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    HttpStatus.FORBIDDEN,
 
                     "Please verify your appointment using the secure form"
             );
@@ -676,72 +694,52 @@ public class BookingToolExecutor {
                 new LinkedHashMap<>();
 
         result.put(
-
                 "serviceName",
-
                 appointment.getServiceName()
         );
 
         result.put(
-
                 "stylistName",
-
                 appointment.getStylistName()
         );
 
         result.put(
-
                 "startTime",
-
                 appointment.getStartTime().toString()
         );
 
         result.put(
-
                 "endTime",
-
                 appointment.getEndTime().toString()
         );
 
         result.put(
-
                 "durationMinutes",
-
                 appointment.getDurationMinutes()
         );
 
         result.put(
-
                 "price",
-
                 appointment.getPrice()
         );
 
         result.put(
-
                 "currency",
-
                 "INR"
         );
 
         result.put(
-
                 "timezone",
-
                 "Asia/Kolkata"
         );
 
         result.put(
-
                 "status",
-
                 appointment.getStatus().name()
         );
 
         return success(
-
                 "appointment",
-
                 result
         );
     }
@@ -768,7 +766,7 @@ public class BookingToolExecutor {
 
             date = LocalDate.parse(dateValue);
 
-        } catch (java.time.format.DateTimeParseException exception) {
+        } catch (DateTimeParseException exception) {
 
             return error(
                     "Date must use yyyy-MM-dd format"
@@ -787,47 +785,37 @@ public class BookingToolExecutor {
         List<Map<String, Object>> result =
                 slots.stream()
 
-                .map(slot -> {
+                        .map(slot -> {
 
-                    Map<String, Object> item =
-                            new LinkedHashMap<>();
+                            Map<String, Object> item =
+                                    new LinkedHashMap<>();
 
-                    item.put(
+                            item.put(
+                                    "startTime",
+                                    slot.startTime().toString()
+                            );
 
-                            "startTime",
+                            item.put(
+                                    "endTime",
+                                    slot.endTime().toString()
+                            );
 
-                            slot.startTime().toString()
-                    );
+                            item.put(
+                                    "localStartTime",
+                                    slot.localStartTime()
+                            );
 
-                    item.put(
+                            item.put(
+                                    "localEndTime",
+                                    slot.localEndTime()
+                            );
 
-                            "endTime",
+                            return item;
 
-                            slot.endTime().toString()
-                    );
-
-                    item.put(
-
-                            "localStartTime",
-
-                            slot.localStartTime()
-                    );
-
-                    item.put(
-
-                            "localEndTime",
-
-                            slot.localEndTime()
-                    );
-
-                    return item;
-
-                }).toList();
+                        }).toList();
 
         return success(
-
                 "availableSlots",
-
                 result
         );
     }
@@ -874,7 +862,7 @@ public class BookingToolExecutor {
 
             startTime = Instant.parse(startTimeValue);
 
-        } catch (java.time.format.DateTimeParseException exception) {
+        } catch (DateTimeParseException exception) {
 
             return error(
                     "Invalid appointment start time"
@@ -895,6 +883,26 @@ public class BookingToolExecutor {
         return buildPreparationResult(action);
     }
 
+    // Tool 9: Search uploaded salon knowledge documents.
+    // Uses our RAG retrieval pipeline.
+
+    private KnowledgeToolResult executeKnowledgeSearch(
+
+            Map<String, Object> arguments
+
+    ) {
+
+        Object rawQuery = arguments == null
+                ? null
+                : arguments.get("query");
+
+        String query = rawQuery instanceof String value
+                ? value
+                : null;
+
+        return knowledgeSearchTool.execute(query);
+    }
+
     // Helper: Build a safe pending action response.
 
     private Map<String, Object> buildPreparationResult(
@@ -907,37 +915,27 @@ public class BookingToolExecutor {
         result.put("success", true);
 
         result.put(
-
                 "status",
-
                 "PENDING_CONFIRMATION"
         );
 
         result.put(
-
                 "actionType",
-
                 action.type().name()
         );
 
         result.put(
-
                 "summary",
-
                 action.summary()
         );
 
         result.put(
-
                 "expiresAt",
-
                 action.expiresAt().toString()
         );
 
         result.put(
-
                 "message",
-
                 "Action prepared. Explicit customer confirmation is required."
         );
 

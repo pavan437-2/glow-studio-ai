@@ -1,5 +1,7 @@
 package com.glowstudio.backend.ai.tool;
 
+import com.glowstudio.backend.ai.rag.tool.KnowledgeToolDefinitions;
+
 import java.util.List;
 import java.util.Map;
 
@@ -24,7 +26,9 @@ public final class BookingToolDefinitions {
 
                                 getEligibleStylistsTool(),
 
-                                getAvailabilityTool()
+                                getAvailabilityTool(),
+
+                                KnowledgeToolDefinitions.searchKnowledge()
                         )
                 )
         );
@@ -59,7 +63,9 @@ public final class BookingToolDefinitions {
 
                                     getAvailabilityTool(),
 
-                                    prepareBookingTool()
+                                    prepareBookingTool(),
+
+                                    KnowledgeToolDefinitions.searchKnowledge()
                             )
                     )
             );
@@ -87,11 +93,15 @@ public final class BookingToolDefinitions {
 
                                 prepareCancellationTool(),
 
-                                prepareRescheduleTool()
+                                prepareRescheduleTool(),
+
+                                KnowledgeToolDefinitions.searchKnowledge()
                         )
                 )
         );
     }
+
+    // 1. Retrieve active salon services.
 
     private static Map<String, Object> getServicesTool() {
 
@@ -110,6 +120,8 @@ public final class BookingToolDefinitions {
                 )
         );
     }
+
+    // 2. Retrieve eligible stylists.
 
     private static Map<String, Object>
             getEligibleStylistsTool() {
@@ -140,6 +152,8 @@ public final class BookingToolDefinitions {
                 )
         );
     }
+
+    // 3. Retrieve available appointment slots.
 
     private static Map<String, Object>
             getAvailabilityTool() {
@@ -185,6 +199,8 @@ public final class BookingToolDefinitions {
                 )
         );
     }
+
+    // 4. Prepare a new appointment.
 
     private static Map<String, Object>
             prepareBookingTool() {
@@ -252,6 +268,8 @@ public final class BookingToolDefinitions {
         );
     }
 
+    // 5. Retrieve the verified appointment.
+
     private static Map<String, Object>
             getVerifiedAppointmentTool() {
 
@@ -272,6 +290,8 @@ public final class BookingToolDefinitions {
                 )
         );
     }
+
+    // 6. Retrieve alternative rescheduling slots.
 
     private static Map<String, Object>
             getRescheduleAvailabilityTool() {
@@ -305,6 +325,8 @@ public final class BookingToolDefinitions {
         );
     }
 
+    // 7. Prepare appointment cancellation.
+
     private static Map<String, Object>
             prepareCancellationTool() {
 
@@ -325,6 +347,8 @@ public final class BookingToolDefinitions {
                 )
         );
     }
+
+    // 8. Prepare appointment rescheduling.
 
     private static Map<String, Object>
             prepareRescheduleTool() {

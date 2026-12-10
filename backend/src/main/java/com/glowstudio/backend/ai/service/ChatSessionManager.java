@@ -65,15 +65,17 @@ public class ChatSessionManager {
 
     public ChatResponse chat(ChatRequest request) {
 
-        // Create a new session or retrieve an existing session.
+        // Create or retrieve the conversation session.
 
         ChatSession session =
+
                 request.sessionId() == null
+
                         ? createSession()
+
                         : getValidSession(request.sessionId());
 
-        // Check whether an existing appointment action
-        // needs to be resolved before continuing.
+        // Check existing pending appointment action.
 
         PendingAction existingAction =
                 session.getPendingAction();
@@ -81,6 +83,7 @@ public class ChatSessionManager {
         if (existingAction != null) {
 
             boolean activePendingAction =
+
                     existingAction.status()
                             == PendingActionStatus.PENDING
 
@@ -88,15 +91,19 @@ public class ChatSessionManager {
                             .isAfter(Instant.now());
 
             boolean processingAction =
+
                     existingAction.status()
                             == PendingActionStatus.PROCESSING;
 
             boolean unknownAction =
+
                     existingAction.status()
                             == PendingActionStatus.UNKNOWN;
 
             if (activePendingAction
+
                     || processingAction
+
                     || unknownAction) {
 
                 throw new ResponseStatusException(
@@ -109,21 +116,19 @@ public class ChatSessionManager {
             }
         }
 
-        // Extract the current customer message.
+        // Extract current customer message.
 
         String message =
                 request.message().trim();
 
-        // Retrieve existing conversation history.
+        // Retrieve conversation history.
 
         List<ChatMessage> history =
                 new ArrayList<>(
                         session.getMessages()
                 );
 
-        // Send conversation history, current message
-        // and verified appointment context to the
-        // Gemini tool-calling service.
+        // Execute Gemini function-calling service.
 
         ToolCallingService.ToolChatResult result =
                 toolCallingService.chat(
@@ -137,8 +142,7 @@ public class ChatSessionManager {
 
         Instant now = Instant.now();
 
-        // The session may have expired while Gemini
-        // was processing the request.
+        // Check whether session expired during processing.
 
         if (!session.getExpiresAt().isAfter(now)) {
 
@@ -151,36 +155,46 @@ public class ChatSessionManager {
             );
         }
 
-        // Store the customer's message.
+        // Store customer message.
+        // Customer messages do not contain citations.
 
         history.add(
+
                 new ChatMessage(
+
                         "user",
+
                         message,
-                        now
+
+                        now,
+
+                        List.of()
                 )
         );
 
-        // Store the AI assistant's response.
+        // Store assistant response with source citations.
 
         history.add(
+
                 new ChatMessage(
+
                         "model",
+
                         result.reply(),
-                        now
+
+                        now,
+
+                        result.citations()
                 )
         );
 
-        // Retain only the most recent conversation messages.
+        // Retain the most recent conversation messages.
 
         session.setMessages(
                 trimHistory(history)
         );
 
-        // Save a newly prepared appointment action.
-        //
-        // Supports CREATE_BOOKING, CANCEL_BOOKING
-        // and RESCHEDULE_BOOKING.
+        // Save newly prepared appointment action.
 
         if (result.pendingAction() != null) {
 
@@ -197,9 +211,7 @@ public class ChatSessionManager {
                 now.plus(SESSION_DURATION)
         );
 
-        // Persist conversation history and pending action.
-        // Optimistic locking prevents concurrent updates
-        // from silently overwriting each other.
+        // Persist messages, citations and pending action.
 
         try {
 
@@ -216,7 +228,8 @@ public class ChatSessionManager {
             );
         }
 
-        // Return a safe response to the frontend.
+        // Return assistant response and citations
+        // to the frontend.
 
         return new ChatResponse(
 
@@ -230,7 +243,9 @@ public class ChatSessionManager {
 
                 pendingActionManager.toResponse(
                         session.getPendingAction()
-                )
+                ),
+
+                result.citations()
         );
     }
 
@@ -264,16 +279,18 @@ public class ChatSessionManager {
         return session;
     }
 
-    // Retrieve and validate an existing chat session.
+    // Retrieve and validate an existing session.
 
     private ChatSession getValidSession(
             String sessionId
     ) {
 
         ChatSession session =
+
                 chatSessionRepository.findById(sessionId)
 
                         .orElseThrow(() ->
+
                                 new ResponseStatusException(
 
                                         HttpStatus.NOT_FOUND,
@@ -283,8 +300,7 @@ public class ChatSessionManager {
                         );
 
         // MongoDB TTL deletion is asynchronous.
-        // Therefore, expiration must also be checked
-        // explicitly inside the application.
+        // Check expiration explicitly.
 
         if (!session.getExpiresAt().isAfter(Instant.now())) {
 
@@ -315,14 +331,17 @@ public class ChatSessionManager {
                 history.size() - MAX_MESSAGES;
 
         return new ArrayList<>(
+
                 history.subList(
+
                         startIndex,
+
                         history.size()
                 )
         );
     }
 
-    // Generate a secure, unpredictable session ID.
+    // Generate a secure session ID.
 
     private String generateSessionId() {
 
@@ -331,7 +350,9 @@ public class ChatSessionManager {
         secureRandom.nextBytes(bytes);
 
         return Base64.getUrlEncoder()
+
                 .withoutPadding()
+
                 .encodeToString(bytes);
     }
 }
