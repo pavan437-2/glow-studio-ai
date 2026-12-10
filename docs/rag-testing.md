@@ -86,3 +86,49 @@ Record actual similarity scores and any failures here.
 - Transactional document deletion
 - Failed documents excluded from retrieval
 - Development-only knowledge management endpoints
+
+## MongoDB Atlas Vector Search
+
+### Index Configuration
+
+- Database: glowstudio
+- Collection: knowledge_chunks
+- Index: knowledge_vector_index
+- Vector field: embedding
+- Dimensions: 768
+- Similarity: cosine
+- Top K: 5
+- Number of candidates: 100
+- Initial minimum score: 0.65
+
+### Retrieval Architecture
+
+1. Generate query embedding using Gemini.
+2. Execute MongoDB Atlas $vectorSearch.
+3. Filter inactive and incompatible chunks.
+4. Apply minimum similarity threshold.
+5. Validate parent document READY status.
+6. Return relevant text and source metadata.
+
+### Retrieval Testing
+
+Actual retrieval results are available in:
+
+docs/rag-retrieval-results.csv
+
+### Safety Controls
+
+- Inactive documents excluded.
+- Deleted documents excluded through parent validation.
+- Embedding model compatibility checked.
+- Embedding dimensions validated.
+- Source metadata preserved.
+- Embedding vectors excluded from API responses.
+- Development-only retrieval endpoint.
+
+### Limitations
+
+- Vector search index updates asynchronously.
+- Similarity scores do not guarantee factual relevance.
+- Threshold requires empirical calibration.
+- Final answer grounding is evaluated separately.
