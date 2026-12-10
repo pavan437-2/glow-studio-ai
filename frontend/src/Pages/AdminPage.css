@@ -102,6 +102,8 @@
     outline-offset: 3px;
 }
 
+/* Management Card Icons */
+
 .admin-card-icon {
     width: 52px;
     height: 52px;
@@ -112,25 +114,42 @@
     margin-bottom: 18px;
 }
 
+/* Service Management */
+
 .admin-card-icon.purple {
     background: #ede9fe;
     color: #7c3aed;
 }
+
+/* Stylist Management */
 
 .admin-card-icon.blue {
     background: #dbeafe;
     color: #2563eb;
 }
 
+/* Schedule Management */
+
 .admin-card-icon.green {
     background: #dcfce7;
     color: #16a34a;
 }
 
+/* Holiday Management */
+
 .admin-card-icon.orange {
     background: #ffedd5;
     color: #ea580c;
 }
+
+/* Knowledge Management - New */
+
+.admin-card-icon.indigo {
+    background: #e0e7ff;
+    color: #4f46e5;
+}
+
+/* Card Content */
 
 .admin-card h3 {
     margin: 0 0 10px;
@@ -145,6 +164,8 @@
     margin: 0 0 20px;
     flex: 1;
 }
+
+/* Card Footer */
 
 .admin-card-footer {
     display: flex;

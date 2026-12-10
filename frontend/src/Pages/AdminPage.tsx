@@ -7,6 +7,7 @@ import {
     CalendarDays,
     ArrowRight,
     LayoutDashboard,
+    Database,
 } from "lucide-react";
 
 import "./AdminPage.css";
@@ -44,6 +45,14 @@ const adminModules = [
         icon: CalendarDays,
         color: "orange",
     },
+    {
+        title: "Knowledge Management",
+        description:
+            "Upload and manage FAQs, salon policies, price lists and documents for the AI assistant.",
+        path: "/admin/knowledge",
+        icon: Database,
+        color: "indigo",
+    },
 ];
 
 function AdminPage() {
@@ -67,7 +76,8 @@ function AdminPage() {
 
                     <p>
                         Manage Glow Studio's services,
-                        stylists, schedules and holidays.
+                        stylists, schedules, holidays
+                        and AI knowledge base.
                     </p>
 
                 </div>
@@ -80,8 +90,9 @@ function AdminPage() {
                 <h2>Welcome to Glow Studio</h2>
 
                 <p>
-                    Configure your salon operations from
-                    one place. Select a management module
+                    Configure your salon operations and
+                    AI assistant from one place.
+                    Select a management module
                     below to get started.
                 </p>
 
@@ -93,7 +104,8 @@ function AdminPage() {
                 <h2>Salon Management</h2>
 
                 <p>
-                    Configure and manage your salon resources.
+                    Configure and manage your salon resources
+                    and AI knowledge documents.
                 </p>
 
             </div>

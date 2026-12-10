@@ -11,6 +11,9 @@ import ChatPage from "./Pages/ChatPage";
 import AdminPage from "./Pages/AdminPage";
 import ManageBookingPage from "./Pages/ManageBookingPage";
 
+// Knowledge Management
+import KnowledgeManagementPage from "./Pages/KnowledgeManagementPage";
+
 import ServicesPage from "./Pages/admin/ServicesPage";
 import StylistsPage from "./Pages/admin/StylistsPage";
 import SchedulePage from "./Pages/admin/SchedulePage";
@@ -119,6 +122,13 @@ function App() {
                         <Route
                             path="/admin/holidays"
                             element={<HolidaysPage />}
+                        />
+
+                        {/* Knowledge Management */}
+
+                        <Route
+                            path="/admin/knowledge"
+                            element={<KnowledgeManagementPage />}
                         />
 
                         {/* Invalid URL */}
