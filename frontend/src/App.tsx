@@ -17,6 +17,9 @@ import KnowledgeManagementPage from "./Pages/KnowledgeManagementPage";
 // Human Handover Management
 import HandoverManagementPage from "./Pages/HandoverManagementPage";
 
+// Daily Appointment Management
+import AdminDayViewPage from "./Pages/AdminDayViewPage";
+
 import ServicesPage from "./Pages/admin/ServicesPage";
 import StylistsPage from "./Pages/admin/StylistsPage";
 import SchedulePage from "./Pages/admin/SchedulePage";
@@ -141,6 +144,13 @@ function App() {
                         <Route
                             path="/admin/handovers"
                             element={<HandoverManagementPage />}
+                        />
+
+                        {/* Daily Appointment Management */}
+
+                        <Route
+                            path="/admin/day-view"
+                            element={<AdminDayViewPage />}
                         />
 
                         {/* Invalid URL */}

@@ -9,6 +9,7 @@ import {
     LayoutDashboard,
     Database,
     Headset,
+    CalendarRange,
 } from "lucide-react";
 
 import "./AdminPage.css";
@@ -57,10 +58,18 @@ const adminModules = [
     {
         title: "Human Handover Management",
         description:
-            "View customer assistance requests, assign staff, manage follow-ups and resolve customer issues.",
+            "View customer assistance requests, assign staff and resolve customer issues.",
         path: "/admin/handovers",
         icon: Headset,
         color: "pink",
+    },
+    {
+        title: "Daily Appointment Management",
+        description:
+            "View daily bookings, stylist schedules, available slots and manage appointment statuses.",
+        path: "/admin/day-view",
+        icon: CalendarRange,
+        color: "cyan",
     },
 ];
 
@@ -70,7 +79,6 @@ function AdminPage() {
 
         <div className="admin-page">
 
-            {/* Dashboard Header */}
             <div className="admin-header">
 
                 <div>
@@ -86,38 +94,36 @@ function AdminPage() {
                     <p>
                         Manage Glow Studio's services,
                         stylists, schedules, holidays,
-                        AI knowledge base and customer
-                        assistance requests.
+                        AI knowledge base, appointments
+                        and customer assistance requests.
                     </p>
 
                 </div>
 
             </div>
 
-            {/* Welcome Section */}
             <div className="admin-welcome">
 
                 <h2>Welcome to Glow Studio</h2>
 
                 <p>
                     Configure your salon operations,
-                    AI assistant and customer support
-                    from one place.
+                    AI assistant, daily appointments
+                    and customer support from one place.
                     Select a management module
                     below to get started.
                 </p>
 
             </div>
 
-            {/* Management Modules */}
             <div className="admin-section-header">
 
                 <h2>Salon Management</h2>
 
                 <p>
                     Configure and manage your salon resources,
-                    AI knowledge documents and customer
-                    assistance requests.
+                    appointments, AI knowledge documents
+                    and customer assistance requests.
                 </p>
 
             </div>
@@ -166,7 +172,6 @@ function AdminPage() {
             </div>
 
         </div>
-
     );
 }
 
