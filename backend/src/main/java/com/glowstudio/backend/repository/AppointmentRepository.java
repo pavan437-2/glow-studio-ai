@@ -24,4 +24,12 @@ public interface AppointmentRepository
         findByCustomerPhoneOrderByStartTimeDesc(
             String customerPhone
         );
+
+    // Retrieve appointments overlapping the selected day.
+
+    List<Appointment>
+        findByStartTimeLessThanAndEndTimeGreaterThanOrderByStartTimeAsc(
+            Instant dayEnd,
+            Instant dayStart
+        );
 }

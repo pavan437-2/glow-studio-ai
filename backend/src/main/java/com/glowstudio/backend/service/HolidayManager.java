@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 public class HolidayManager {
@@ -103,6 +104,38 @@ public class HolidayManager {
                             stylistId
                         )
                 );
+    }
+
+    // NEW: Retrieve holidays for a selected date.
+
+    public List<Holiday> getHolidaysForDate(
+            LocalDate date) {
+
+        return holidayRepository.findByDate(
+                date.toString()
+        );
+    }
+
+    // NEW: Retrieve salon-wide holiday.
+
+    public Optional<Holiday> getSalonHoliday(
+            LocalDate date) {
+
+        return getHolidaysForDate(date)
+                .stream()
+                .filter(holiday ->
+                        holiday.getStylistId() == null
+                )
+                .findFirst();
+    }
+
+    // NEW: Check whether the entire salon is closed.
+
+    public boolean isSalonHoliday(
+            LocalDate date) {
+
+        return getSalonHoliday(date)
+                .isPresent();
     }
 
     private void validateDate(String date) {
