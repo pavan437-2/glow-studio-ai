@@ -1,0 +1,364 @@
+.handover-form-card {
+    width: 100%;
+    max-width: 560px;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 22px;
+    margin: 14px 0;
+    background: #ffffff;
+    color: #1e293b;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.handover-form-card * {
+    box-sizing: border-box;
+}
+
+/* Header */
+
+.handover-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.handover-header-icon {
+    width: 46px;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #7c3aed;
+    background: #f3e8ff;
+    border-radius: 12px;
+}
+
+.handover-heading {
+    flex: 1;
+    min-width: 0;
+}
+
+.handover-heading h3 {
+    margin: 0 0 4px;
+    color: #1e293b;
+    font-size: 17px;
+    font-weight: 650;
+}
+
+.handover-heading p {
+    margin: 0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.handover-close-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+}
+
+.handover-close-button:hover {
+    background: #f1f5f9;
+}
+
+/* Form */
+
+.handover-form {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 17px;
+    width: 100%;
+}
+
+.handover-field {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+}
+
+.handover-field > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.handover-field input,
+.handover-field textarea {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #1e293b;
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s,
+                box-shadow 0.2s;
+}
+
+.handover-field input:focus,
+.handover-field textarea:focus {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.12);
+}
+
+.handover-field input::placeholder {
+    color: #94a3b8;
+}
+
+.handover-field input[readonly] {
+    background: #f8fafc;
+    color: #475569;
+}
+
+.handover-field textarea {
+    resize: vertical;
+    min-height: 100px;
+    line-height: 1.5;
+}
+
+.handover-character-count {
+    text-align: right;
+    color: #64748b;
+    font-size: 11px;
+}
+
+/* Privacy information */
+
+.handover-privacy-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 9px;
+    background: #f5f3ff;
+    color: #6d28d9;
+}
+
+.handover-privacy-note svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.handover-privacy-note p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+/* Consent */
+
+.handover-consent {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.handover-consent input {
+    width: 17px;
+    height: 17px;
+    margin: 2px 0 0;
+    flex-shrink: 0;
+    accent-color: #7c3aed;
+}
+
+.handover-consent span {
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+/* Buttons */
+
+.handover-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 5px;
+}
+
+.handover-cancel-button,
+.handover-submit-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-radius: 9px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.handover-cancel-button {
+    flex: 1;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+}
+
+.handover-cancel-button:hover {
+    background: #f8fafc;
+}
+
+.handover-submit-button {
+    flex: 2;
+    border: 1px solid #7c3aed;
+    background: #7c3aed;
+    color: #ffffff;
+}
+
+.handover-submit-button:hover:not(:disabled) {
+    background: #6d28d9;
+}
+
+.handover-form-card button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.handover-form-card button:focus-visible {
+    outline: 3px solid #a78bfa;
+    outline-offset: 3px;
+}
+
+/* Error state */
+
+.handover-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 12px;
+    margin-bottom: 16px;
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    border-radius: 9px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.handover-error svg {
+    flex-shrink: 0;
+}
+
+/* Success state */
+
+.handover-success {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+}
+
+.handover-success > svg {
+    color: #16a34a;
+}
+
+.handover-success h3 {
+    margin: 0;
+    font-size: 18px;
+    color: #166534;
+}
+
+.handover-success p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #475569;
+}
+
+.handover-request-details {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    padding: 15px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+
+.handover-request-details span {
+    font-size: 12px;
+    color: #64748b;
+}
+
+.handover-request-details strong {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.handover-success .handover-submit-button {
+    width: 100%;
+}
+
+/* Loading animation */
+
+.handover-spinner {
+    animation: handover-spin 1s linear infinite;
+}
+
+@keyframes handover-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Mobile responsive design */
+
+@media (max-width: 480px) {
+
+    .handover-form-card {
+        padding: 16px;
+    }
+
+    .handover-header {
+        gap: 9px;
+    }
+
+    .handover-heading h3 {
+        font-size: 15px;
+    }
+
+    .handover-actions {
+        flex-direction: column-reverse;
+    }
+
+    .handover-actions button {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .handover-spinner {
+        animation: none;
+    }
+
+    .handover-form-card * {
+        transition: none;
+    }
+}

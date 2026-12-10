@@ -1,0 +1,119 @@
+.chat-citations {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #e2e8f0;
+    width: 100%;
+    min-width: 0;
+}
+
+.chat-citations .chat-citations-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 0;
+    background: transparent;
+    border: none;
+    color: #64748b;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+}
+
+.chat-citations .chat-citations-toggle span {
+    flex: 1;
+}
+
+.chat-citations .chat-citations-toggle:hover {
+    color: #7c3aed;
+}
+
+.chat-citations .chat-citations-toggle:focus-visible {
+    outline: 2px solid #7c3aed;
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+
+.chat-citations .chat-citations-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.chat-citations .chat-citation-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #ffffff;
+    min-width: 0;
+}
+
+.chat-citations .chat-citation-icon {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ede9fe;
+    color: #7c3aed;
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+.chat-citations .chat-citation-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.chat-citations .chat-citation-info strong {
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.chat-citations .chat-citation-info span {
+    font-size: 11px;
+    color: #64748b;
+}
+
+.chat-citations .chat-citation-info small {
+    font-size: 11px;
+    color: #64748b;
+}
+
+.chat-citations .chat-citation-id {
+    padding: 4px 7px;
+    background: #ede9fe;
+    color: #6d28d9;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+
+    .chat-citations .chat-citation-card {
+        padding: 8px;
+        gap: 7px;
+    }
+
+    .chat-citations .chat-citation-icon {
+        width: 28px;
+        height: 28px;
+    }
+
+    .chat-citations .chat-citation-info strong {
+        font-size: 11px;
+    }
+}

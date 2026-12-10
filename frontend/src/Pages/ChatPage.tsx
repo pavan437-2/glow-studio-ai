@@ -1,13 +1,7 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-
+import { useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 
 import axios from "axios";
-
 import { Link } from "react-router-dom";
 
 import {
@@ -17,6 +11,7 @@ import {
   CalendarPlus,
   CalendarX,
   CalendarClock,
+  Headset,
   ShieldCheck,
   RotateCcw,
   LoaderCircle,
@@ -26,6 +21,9 @@ import {
   KeyRound,
   X,
 } from "lucide-react";
+
+import ChatCitations from "../components/ChatCitations";
+import HandoverForm from "../components/HandoverForm";
 
 import {
   sendChatMessage,
@@ -44,6 +42,15 @@ import type {
   AppointmentCredentials,
 } from "../types/chat";
 
+import type {
+  KnowledgeCitation,
+} from "../types/knowledge";
+
+import type {
+  HandoverSuggestion,
+  CustomerHandoverResponse,
+} from "../types/handover";
+
 import {
   formatAppointmentDate,
   formatAppointmentTime,
@@ -58,26 +65,32 @@ const WELCOME_MESSAGE: ChatMessage = {
   content:
     "Hi! Welcome to Glow Studio. I can help you check services, book appointments, cancel or reschedule existing bookings. You can chat with me in English or Hinglish.",
   timestamp: "",
+  citations: [],
 };
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
+// Create an individual chat message.
+
 function createMessage(
   role: ChatMessage["role"],
   content: string,
+  citations: KnowledgeCitation[] = [],
 ): ChatMessage {
   return {
     id: crypto.randomUUID(),
     role,
     content,
     timestamp: new Date().toISOString(),
+    citations,
   };
 }
+
+// Extract a customer-friendly error message.
 
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const status = error.response?.status;
-
     const data = error.response?.data;
 
     if (status === 429) {
@@ -116,6 +129,8 @@ function getErrorMessage(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
+// Determine whether the operation outcome is uncertain.
+
 function isUncertainError(error: unknown): boolean {
   if (!axios.isAxiosError(error)) {
     return true;
@@ -126,6 +141,8 @@ function isUncertainError(error: unknown): boolean {
     error.response.status >= 500
   );
 }
+
+// Return the appropriate appointment action title.
 
 function getActionTitle(
   type: PendingActionResponse["type"],
@@ -141,6 +158,8 @@ function getActionTitle(
       return "Review rescheduling";
   }
 }
+
+// Return the appropriate confirmation button label.
 
 function getConfirmLabel(
   type: PendingActionResponse["type"],
@@ -181,6 +200,18 @@ export default function ChatPage() {
 
   const [credentials, setCredentials] =
     useState<AppointmentCredentials | null>(null);
+
+  // Human handover suggestion.
+
+  const [handoverSuggestion, setHandoverSuggestion] =
+    useState<HandoverSuggestion | null>(null);
+
+  // Bind the handover form to its chat session.
+
+  const [
+    handoverSubmittingSession,
+    setHandoverSubmittingSession,
+  ] = useState<string | null>(null);
 
   const [showVerification, setShowVerification] =
     useState(false);
@@ -230,17 +261,24 @@ export default function ChatPage() {
     actionResult,
     busy,
     credentials,
+    handoverSuggestion,
   ]);
+
+  // Determine whether the chat session has expired.
 
   const sessionExpired =
     sessionExpiresAt !== null &&
     new Date(sessionExpiresAt).getTime() <= currentTime;
+
+  // Determine whether appointment verification is active.
 
   const verificationActive =
     verification !== null &&
     new Date(verification.expiresAt).getTime() >
       currentTime &&
     !sessionExpired;
+
+  // Calculate remaining confirmation time.
 
   const remainingSeconds = pendingAction
     ? Math.max(
@@ -258,6 +296,8 @@ export default function ChatPage() {
     pendingAction !== null &&
     remainingSeconds === 0;
 
+  // Check whether an appointment action is unresolved.
+
   const actionUnresolved =
     pendingAction !== null &&
     (
@@ -269,15 +309,26 @@ export default function ChatPage() {
       )
     );
 
+  // Check whether the handover form is open.
+
+  const handoverOpen =
+    handoverSuggestion !== null &&
+    handoverSubmittingSession !== null;
+
+  // Disable normal chat during conflicting operations.
+
   const chatDisabled =
     busy ||
     uncertain ||
     chatBlocked ||
     actionUnresolved ||
-    sessionExpired;
+    sessionExpired ||
+    handoverOpen;
+
+  // Prevent simultaneous chat operations.
 
   function beginOperation(): boolean {
-    if (actionLock.current) {
+    if (actionLock.current || handoverOpen) {
       return false;
     }
 
@@ -295,10 +346,19 @@ export default function ChatPage() {
     setBusy(false);
   }
 
-  function appendAssistantMessage(content: string) {
+  // Append an assistant message with citations.
+
+  function appendAssistantMessage(
+    content: string,
+    citations: KnowledgeCitation[] = [],
+  ) {
     setMessages((previous) => [
       ...previous,
-      createMessage("assistant", content),
+      createMessage(
+        "assistant",
+        content,
+        citations,
+      ),
     ]);
   }
 
@@ -319,8 +379,7 @@ export default function ChatPage() {
       return;
     }
 
-    // Basic protection against accidentally pasting
-    // management tokens or session credentials.
+    // Prevent accidentally sending credentials to AI.
 
     if (/[A-Za-z0-9_-]{43,}/.test(text)) {
       setError(
@@ -347,22 +406,56 @@ export default function ChatPage() {
         message: text,
       });
 
+      // Store the current chat session.
+
       setSessionId(response.sessionId);
 
       setSessionExpiresAt(response.expiresAt);
 
-      appendAssistantMessage(response.reply);
+      // Store assistant response and RAG citations.
+
+      appendAssistantMessage(
+        response.reply,
+        response.citations ?? [],
+      );
+
+      // Preserve appointment action handling.
 
       setPendingAction(response.pendingAction);
 
       if (response.pendingAction?.status === "PENDING") {
         setActionResult(null);
       }
+
+      // Capture human assistance suggestion.
+
+      setHandoverSuggestion(
+        response.handoverSuggestion ?? null,
+      );
+
+      // Bind the suggestion to its session.
+
+      setHandoverSubmittingSession(
+        response.handoverSuggestion
+          ? response.sessionId
+          : null,
+      );
+
+      // Prevent both forms from opening simultaneously.
+
+      if (response.handoverSuggestion) {
+        setShowVerification(false);
+
+        setManagementToken("");
+
+        setAppointmentId("");
+      }
+
     } catch (requestError) {
       setError(getErrorMessage(requestError));
 
-      // A lost response could mean the backend saved
-      // a pending action that the frontend never received.
+      // A lost response may mean the backend
+      // saved an action that the frontend did not receive.
 
       if (
         isUncertainError(requestError) ||
@@ -376,13 +469,17 @@ export default function ChatPage() {
         setError(
           "The conversation state could not be verified. Start a new chat before continuing. No appointment is confirmed by a chat message alone.",
         );
+
       } else {
         setMessage(text);
       }
+
     } finally {
       finishOperation();
     }
   }
+
+  // Handle normal chat form submission.
 
   function handleSubmit(
     event: SubmitEvent<HTMLFormElement>,
@@ -390,6 +487,43 @@ export default function ChatPage() {
     event.preventDefault();
 
     void sendMessage(message);
+  }
+
+  // Handle successful human assistance submission.
+
+  function handleHandoverSuccess(
+    response: CustomerHandoverResponse,
+  ) {
+    const status = response.status
+      .toLowerCase()
+      .replaceAll("_", " ");
+
+    const confirmation = response.alreadyExists
+      ? "You already have an active support request."
+      : "Your support request has been submitted successfully.";
+
+    appendAssistantMessage(
+      `${confirmation}\n\n` +
+      `Request ID: ${response.requestId}\n` +
+      `Status: ${status}\n\n` +
+      "Please save your request ID for future reference.",
+    );
+
+    setNotice(
+      response.message ||
+      "Your support request is available for the salon team to review.",
+    );
+
+    // Do not send customer contact details
+    // or another request to Gemini.
+  }
+
+  // Close the human assistance form.
+
+  function handleCloseHandover() {
+    setHandoverSuggestion(null);
+
+    setHandoverSubmittingSession(null);
   }
 
   // Open secure appointment verification.
@@ -400,14 +534,18 @@ export default function ChatPage() {
       uncertain ||
       actionUnresolved ||
       chatBlocked ||
-      sessionExpired
+      sessionExpired ||
+      handoverOpen
     ) {
       return;
     }
 
     setError("");
+
     setShowVerification(true);
   }
+
+  // Verify an existing appointment securely.
 
   async function handleVerification(
     event: SubmitEvent<HTMLFormElement>,
@@ -418,7 +556,8 @@ export default function ChatPage() {
       actionUnresolved ||
       uncertain ||
       sessionExpired ||
-      chatBlocked
+      chatBlocked ||
+      handoverOpen
     ) {
       return;
     }
@@ -429,11 +568,13 @@ export default function ChatPage() {
 
     if (!id || id.length > 100) {
       setError("Enter a valid appointment ID.");
+
       return;
     }
 
     if (!TOKEN_PATTERN.test(token)) {
       setError("Enter a valid management token.");
+
       return;
     }
 
@@ -444,8 +585,7 @@ export default function ChatPage() {
     try {
       let activeSessionId = sessionId;
 
-      // The verification endpoint requires
-      // an existing chat session.
+      // Verification requires an existing chat session.
 
       if (!activeSessionId) {
         const initialResponse = await sendChatMessage({
@@ -465,9 +605,35 @@ export default function ChatPage() {
           initialResponse.pendingAction,
         );
 
+        // Preserve RAG citations.
+
         appendAssistantMessage(
           initialResponse.reply,
+          initialResponse.citations ?? [],
         );
+
+        // Capture a possible handover suggestion.
+
+        setHandoverSuggestion(
+          initialResponse.handoverSuggestion ?? null,
+        );
+
+        setHandoverSubmittingSession(
+          initialResponse.handoverSuggestion
+            ? initialResponse.sessionId
+            : null,
+        );
+
+        // Do not continue verification when
+        // human assistance has been suggested.
+
+        if (initialResponse.handoverSuggestion) {
+          setShowVerification(false);
+
+          setAppointmentId("");
+
+          return;
+        }
 
         if (
           initialResponse.pendingAction?.status ===
@@ -480,6 +646,9 @@ export default function ChatPage() {
           return;
         }
       }
+
+      // Send credentials directly to the backend.
+      // Never send management tokens to Gemini.
 
       const response = await verifyChatAppointment({
         sessionId: activeSessionId,
@@ -496,18 +665,18 @@ export default function ChatPage() {
       appendAssistantMessage(
         "Your appointment has been verified. You can now ask me to cancel or reschedule it.",
       );
+
     } catch (requestError) {
       setError(getErrorMessage(requestError));
-    } finally {
-      // Never retain the entered token unnecessarily.
 
+    } finally {
       setManagementToken("");
 
       finishOperation();
     }
   }
 
-  // Apply a server-confirmed action result.
+  // Apply a server-confirmed appointment action.
 
   function applyActionResult(
     result: ConfirmActionResponse,
@@ -529,14 +698,20 @@ export default function ChatPage() {
 
     setUncertain(unresolved);
 
+    // Store newly generated appointment credentials.
+
     if (result.booking?.managementToken) {
       setCredentials({
         appointmentId:
           result.booking.appointmentId,
+
         managementToken:
           result.booking.managementToken,
       });
     }
+
+    // Update verified appointment after cancellation
+    // or rescheduling.
 
     if (result.appointment) {
       const updatedAppointment = result.appointment;
@@ -561,12 +736,16 @@ export default function ChatPage() {
     }
   }
 
-  // Confirm, reject or check an action.
+  // Confirm, reject or check an appointment action.
 
   async function handleAction(
     operation: "confirm" | "reject" | "status",
   ) {
-    if (!sessionId || !pendingAction) {
+    if (
+      !sessionId ||
+      !pendingAction ||
+      handoverOpen
+    ) {
       return;
     }
 
@@ -626,11 +805,11 @@ export default function ChatPage() {
       }
 
       applyActionResult(result);
+
     } catch (requestError) {
       setError(getErrorMessage(requestError));
 
-      // Do not blindly retry a mutation
-      // when the server outcome is unknown.
+      // Do not blindly retry an uncertain operation.
 
       if (
         operation !== "status" ||
@@ -642,6 +821,7 @@ export default function ChatPage() {
           "The action outcome could not be verified. Use Check action status before continuing.",
         );
       }
+
     } finally {
       finishOperation();
     }
@@ -655,7 +835,8 @@ export default function ChatPage() {
       !pendingAction ||
       pendingAction.type !== "CREATE_BOOKING" ||
       pendingAction.status !== "CONFIRMED" ||
-      sessionExpired
+      sessionExpired ||
+      handoverOpen
     ) {
       return;
     }
@@ -668,8 +849,8 @@ export default function ChatPage() {
       return;
     }
 
-    // The previous token might be invalidated
-    // even if the network response is lost.
+    // Previous token may be invalidated even
+    // if the network response is lost.
 
     setCredentials(null);
 
@@ -681,18 +862,23 @@ export default function ChatPage() {
 
       setCredentials({
         appointmentId: response.appointmentId,
+
         managementToken: response.managementToken,
       });
 
       setNotice(response.message);
+
     } catch (requestError) {
       setError(
         `${getErrorMessage(requestError)} The previous token may no longer be valid.`,
       );
+
     } finally {
       finishOperation();
     }
   }
+
+  // Copy appointment credentials.
 
   async function copyText(
     value: string,
@@ -702,6 +888,7 @@ export default function ChatPage() {
       await navigator.clipboard.writeText(value);
 
       setNotice(`${label} copied successfully.`);
+
     } catch {
       setError(
         "Unable to copy automatically. Please copy the value manually.",
@@ -709,10 +896,18 @@ export default function ChatPage() {
     }
   }
 
+  // Start a completely new conversation.
+
   function resetChat() {
-    if (busy || actionLock.current) {
+    if (
+      busy ||
+      actionLock.current ||
+      handoverOpen
+    ) {
       return;
     }
+
+    // Prevent losing unresolved appointment operations.
 
     if (
       uncertain ||
@@ -726,9 +921,11 @@ export default function ChatPage() {
       return;
     }
 
+    // Warn before clearing credentials or pending actions.
+
     if (credentials || actionUnresolved) {
       const accepted = window.confirm(
-        "Starting a new chat clears your current conversation and credentials from this page. Save any appointment credentials first. Continue?",
+        "Starting a new chat clears your current conversation and credentials from this page. Save any appointment credentials or handover request ID first. Continue?",
       );
 
       if (!accepted) {
@@ -739,24 +936,47 @@ export default function ChatPage() {
     setMessages([WELCOME_MESSAGE]);
 
     setMessage("");
+
     setSessionId(null);
+
     setSessionExpiresAt(null);
+
     setPendingAction(null);
+
     setActionResult(null);
+
     setVerification(null);
+
     setCredentials(null);
+
     setAppointmentId("");
+
     setManagementToken("");
+
     setShowVerification(false);
+
     setUncertain(false);
+
     setChatBlocked(false);
+
+    // Clear human assistance state.
+
+    setHandoverSuggestion(null);
+
+    setHandoverSubmittingSession(null);
+
     setError("");
+
     setNotice("");
   }
 
   return (
     <main className="glow-chat-page">
+
+      {/* Chat Introduction */}
+
       <section className="glow-chat-intro">
+
         <span className="glow-chat-eyebrow">
           YOUR PERSONAL SALON ASSISTANT
         </span>
@@ -767,18 +987,25 @@ export default function ChatPage() {
           Book your next appointment or manage an existing
           booking through a simple conversation.
         </p>
+
       </section>
 
       <section className="glow-chat-shell">
+
+        {/* Chat Header */}
+
         <header className="glow-chat-header">
+
           <div className="glow-chat-avatar">
             <Bot size={26} />
           </div>
 
           <div className="glow-chat-header-info">
+
             <h2>Glow Studio Assistant</h2>
 
             <p>AI-powered appointment assistance</p>
+
           </div>
 
           <button
@@ -787,17 +1014,23 @@ export default function ChatPage() {
             title="Start a new chat"
             aria-label="Start a new chat"
             onClick={resetChat}
-            disabled={busy}
+            disabled={busy || handoverOpen}
           >
             <RotateCcw size={20} />
           </button>
+
         </header>
 
+        {/* Appointment Verification Status */}
+
         {verificationActive && verification && (
+
           <div className="glow-chat-verified">
+
             <ShieldCheck size={20} />
 
             <div>
+
               <strong>Appointment verified</strong>
 
               <span>
@@ -807,18 +1040,25 @@ export default function ChatPage() {
                 {" · "}
                 {verification.appointment.status}
               </span>
+
             </div>
+
           </div>
         )}
 
         {verification && !verificationActive && (
+
           <div className="glow-chat-warning">
+
             <AlertCircle size={18} />
 
             Appointment verification has expired.
             Please verify again before making changes.
+
           </div>
         )}
+
+        {/* Chat Conversation */}
 
         <div
           className="glow-chat-messages"
@@ -826,76 +1066,127 @@ export default function ChatPage() {
           aria-label="Chat conversation"
           aria-live="polite"
         >
+
           {messages.map((item) => (
+
             <div
               key={item.id}
               className={`glow-chat-message-row ${item.role}`}
             >
+
               <div className="glow-chat-message-avatar">
+
                 {item.role === "assistant" ? (
                   <Bot size={19} />
                 ) : (
                   <User size={19} />
                 )}
+
               </div>
 
               <div className="glow-chat-bubble">
+
+                {/* Message Content */}
+
                 {item.content}
+
+                {/* RAG Knowledge Citations */}
+
+                {item.role === "assistant" && (
+
+                  <ChatCitations
+                    citations={item.citations}
+                  />
+
+                )}
+
               </div>
+
             </div>
           ))}
 
+          {/* Pending Appointment Action */}
+
           {pendingAction && (
+
             <section className="glow-chat-action-card">
+
               <div className="glow-chat-card-heading">
+
                 {pendingAction.type ===
                 "CANCEL_BOOKING" ? (
+
                   <CalendarX size={23} />
+
                 ) : pendingAction.type ===
                   "RESCHEDULE_BOOKING" ? (
+
                   <CalendarClock size={23} />
+
                 ) : (
+
                   <CalendarPlus size={23} />
+
                 )}
 
                 <h3>
                   {getActionTitle(pendingAction.type)}
                 </h3>
+
               </div>
 
               <div className="glow-chat-action-summary">
+
                 {pendingAction.summary}
+
               </div>
 
               <div className="glow-chat-action-status">
+
                 Status:{" "}
+
                 <strong>
+
                   {pendingAction.status === "PENDING" &&
                   actionExpired &&
                   !uncertain
                     ? "EXPIRED"
                     : pendingAction.status}
+
                 </strong>
+
               </div>
 
               {pendingAction.status === "PENDING" &&
                 !actionExpired &&
                 !uncertain && (
+
                   <>
+
                     <p className="glow-chat-countdown">
+
                       Confirm within{" "}
+
                       {Math.floor(remainingSeconds / 60)}
+
                       :
+
                       {String(
                         remainingSeconds % 60,
                       ).padStart(2, "0")}
+
                     </p>
 
                     <div className="glow-chat-action-buttons">
+
                       <button
                         type="button"
                         className="glow-chat-secondary"
-                        disabled={busy || sessionExpired}
+                        disabled={
+                          busy ||
+                          sessionExpired ||
+                          handoverOpen
+                        }
                         onClick={() =>
                           void handleAction("reject")
                         }
@@ -911,129 +1202,182 @@ export default function ChatPage() {
                             ? "glow-chat-danger"
                             : "glow-chat-primary"
                         }
-                        disabled={busy || sessionExpired}
+                        disabled={
+                          busy ||
+                          sessionExpired ||
+                          handoverOpen
+                        }
                         onClick={() =>
                           void handleAction("confirm")
                         }
                       >
+
                         {getConfirmLabel(
                           pendingAction.type,
                         )}
+
                       </button>
+
                     </div>
+
                   </>
                 )}
 
               {(uncertain ||
                 pendingAction.status === "PROCESSING" ||
                 pendingAction.status === "UNKNOWN") && (
-                <div className="glow-chat-recovery">
-                  <p>
-                    The operation outcome needs verification.
-                    Do not submit another confirmation.
-                  </p>
 
-                  <button
-                    type="button"
-                    className="glow-chat-secondary"
-                    disabled={busy || sessionExpired}
-                    onClick={() =>
-                      void handleAction("status")
-                    }
-                  >
-                    Check action status
-                  </button>
-                </div>
-              )}
+                  <div className="glow-chat-recovery">
+
+                    <p>
+                      The operation outcome needs verification.
+                      Do not submit another confirmation.
+                    </p>
+
+                    <button
+                      type="button"
+                      className="glow-chat-secondary"
+                      disabled={
+                        busy ||
+                        sessionExpired ||
+                        handoverOpen
+                      }
+                      onClick={() =>
+                        void handleAction("status")
+                      }
+                    >
+                      Check action status
+                    </button>
+
+                  </div>
+                )}
 
               {pendingAction.status === "PENDING" &&
                 actionExpired &&
                 !uncertain && (
+
                   <p className="glow-chat-muted">
+
                     This confirmation has expired.
                     Request a new appointment action.
+
                   </p>
                 )}
+
             </section>
           )}
 
+          {/* Successful Appointment Operation */}
+
           {actionResult &&
             actionResult.status === "CONFIRMED" && (
+
               <section className="glow-chat-success-card">
+
                 <div className="glow-chat-card-heading">
+
                   <CheckCircle2 size={24} />
 
                   <h3>Operation successful</h3>
+
                 </div>
 
                 <p>{actionResult.message}</p>
 
                 {(actionResult.appointment ||
                   actionResult.booking) && (
-                  <div className="glow-chat-result-details">
-                    <strong>
-                      {actionResult.appointment
-                        ?.serviceName ??
-                        actionResult.booking?.serviceName}
-                    </strong>
 
-                    <span>
-                      Stylist:{" "}
-                      {actionResult.appointment
-                        ?.stylistName ??
-                        actionResult.booking?.stylistName}
-                    </span>
+                    <div className="glow-chat-result-details">
 
-                    <span>
-                      {formatAppointmentDate(
-                        actionResult.appointment
-                          ?.startTime ??
-                          actionResult.booking!.startTime,
-                      )}
-                    </span>
+                      <strong>
 
-                    <span>
-                      {formatAppointmentTime(
-                        actionResult.appointment
-                          ?.startTime ??
-                          actionResult.booking!.startTime,
-                      )}
-                    </span>
+                        {actionResult.appointment
+                          ?.serviceName ??
+                          actionResult.booking?.serviceName}
 
-                    <span>
-                      {formatPrice(
-                        actionResult.appointment?.price ??
-                          actionResult.booking!.price,
-                      )}
-                    </span>
-                  </div>
-                )}
+                      </strong>
+
+                      <span>
+
+                        Stylist:{" "}
+
+                        {actionResult.appointment
+                          ?.stylistName ??
+                          actionResult.booking?.stylistName}
+
+                      </span>
+
+                      <span>
+
+                        {formatAppointmentDate(
+                          actionResult.appointment
+                            ?.startTime ??
+                            actionResult.booking!.startTime,
+                        )}
+
+                      </span>
+
+                      <span>
+
+                        {formatAppointmentTime(
+                          actionResult.appointment
+                            ?.startTime ??
+                            actionResult.booking!.startTime,
+                        )}
+
+                      </span>
+
+                      <span>
+
+                        {formatPrice(
+                          actionResult.appointment?.price ??
+                            actionResult.booking!.price,
+                        )}
+
+                      </span>
+
+                    </div>
+                  )}
 
                 {pendingAction?.type ===
                   "CREATE_BOOKING" &&
                   !credentials && (
+
                     <button
                       type="button"
                       className="glow-chat-secondary"
-                      disabled={busy || sessionExpired}
+                      disabled={
+                        busy ||
+                        sessionExpired ||
+                        handoverOpen
+                      }
                       onClick={() =>
                         void handleCredentialRecovery()
                       }
                     >
+
                       <KeyRound size={17} />
 
                       Recover management credentials
+
                     </button>
                   )}
+
               </section>
             )}
 
+          {/* Appointment Credentials */}
+
           {credentials && (
+
             <section className="glow-chat-credentials">
+
               <div className="glow-chat-card-heading">
+
                 <KeyRound size={23} />
 
                 <h3>Save your appointment credentials</h3>
+
               </div>
 
               <p>
@@ -1044,6 +1388,7 @@ export default function ChatPage() {
               <label>Appointment ID</label>
 
               <div className="glow-chat-copy-row">
+
                 <code>{credentials.appointmentId}</code>
 
                 <button
@@ -1058,11 +1403,13 @@ export default function ChatPage() {
                 >
                   <Copy size={17} />
                 </button>
+
               </div>
 
               <label>Management token</label>
 
               <div className="glow-chat-copy-row">
+
                 <code>
                   {credentials.managementToken}
                 </code>
@@ -1079,34 +1426,64 @@ export default function ChatPage() {
                 >
                   <Copy size={17} />
                 </button>
+
               </div>
 
               <Link to="/manage-booking">
+
                 Open Manage Booking
+
               </Link>
+
             </section>
           )}
 
+          {/* Human Assistance Form */}
+
+          {handoverSuggestion &&
+            handoverSubmittingSession && (
+
+              <HandoverForm
+                key={handoverSubmittingSession}
+                sessionId={handoverSubmittingSession}
+                suggestion={handoverSuggestion}
+                onCancel={handleCloseHandover}
+                onSuccess={handleHandoverSuccess}
+              />
+
+            )}
+
+          {/* Loading Indicator */}
+
           {busy && (
+
             <div className="glow-chat-loading">
+
               <LoaderCircle
                 size={19}
                 className="glow-chat-spinner"
               />
 
               Processing your request...
+
             </div>
           )}
 
           <div ref={bottomRef} />
+
         </div>
 
+        {/* Secure Appointment Verification Form */}
+
         {showVerification && (
+
           <form
             className="glow-chat-verification-form"
             onSubmit={handleVerification}
           >
+
             <div className="glow-chat-card-heading">
+
               <ShieldCheck size={23} />
 
               <h3>Verify your appointment</h3>
@@ -1123,6 +1500,7 @@ export default function ChatPage() {
               >
                 <X size={19} />
               </button>
+
             </div>
 
             <p>
@@ -1131,7 +1509,9 @@ export default function ChatPage() {
             </p>
 
             <label htmlFor="chat-appointment-id">
+
               Appointment ID
+
             </label>
 
             <input
@@ -1148,7 +1528,9 @@ export default function ChatPage() {
             />
 
             <label htmlFor="chat-management-token">
+
               Management token
+
             </label>
 
             <input
@@ -1168,42 +1550,71 @@ export default function ChatPage() {
             <button
               type="submit"
               className="glow-chat-primary"
-              disabled={busy || sessionExpired}
+              disabled={
+                busy ||
+                sessionExpired ||
+                handoverOpen
+              }
             >
+
               <ShieldCheck size={18} />
 
               Verify appointment
+
             </button>
+
           </form>
         )}
 
+        {/* Error Messages */}
+
         {error && (
+
           <div className="glow-chat-error" role="alert">
+
             <AlertCircle size={19} />
 
             <span>{error}</span>
+
           </div>
         )}
 
+        {/* Success Notifications */}
+
         {notice && (
+
           <div className="glow-chat-notice" role="status">
+
             <CheckCircle2 size={19} />
 
             <span>{notice}</span>
+
           </div>
         )}
 
+        {/* Session Expiration */}
+
         {sessionExpired && (
+
           <div className="glow-chat-warning">
+
             Your chat session has expired.
 
             <Link to="/manage-booking">
+
               Manage your appointment
+
             </Link>
+
           </div>
         )}
 
+        {/* Quick Action Buttons */}
+
         <div className="glow-chat-quick-actions">
+
+          {/* Book Appointment */}
+
           <button
             type="button"
             disabled={chatDisabled}
@@ -1213,20 +1624,28 @@ export default function ChatPage() {
               )
             }
           >
+
             <CalendarPlus size={16} />
 
             Book appointment
+
           </button>
+
+          {/* Verify Appointment */}
 
           <button
             type="button"
             disabled={chatDisabled}
             onClick={openVerification}
           >
+
             <ShieldCheck size={16} />
 
             Verify appointment
+
           </button>
+
+          {/* Cancel Appointment */}
 
           <button
             type="button"
@@ -1234,6 +1653,7 @@ export default function ChatPage() {
             onClick={() => {
               if (!verificationActive) {
                 openVerification();
+
                 return;
               }
 
@@ -1242,10 +1662,14 @@ export default function ChatPage() {
               );
             }}
           >
+
             <CalendarX size={16} />
 
             Cancel
+
           </button>
+
+          {/* Reschedule Appointment */}
 
           <button
             type="button"
@@ -1253,6 +1677,7 @@ export default function ChatPage() {
             onClick={() => {
               if (!verificationActive) {
                 openVerification();
+
                 return;
               }
 
@@ -1261,23 +1686,51 @@ export default function ChatPage() {
               );
             }}
           >
+
             <CalendarClock size={16} />
 
             Reschedule
+
           </button>
+
+          {/* Human Handover Quick Action */}
+
+          <button
+            type="button"
+            disabled={chatDisabled}
+            onClick={() =>
+              void sendMessage(
+                "I want to speak with salon staff.",
+              )
+            }
+          >
+
+            <Headset size={16} />
+
+            Talk to Staff
+
+          </button>
+
         </div>
+
+        {/* Chat Message Input */}
 
         <form
           className="glow-chat-input-form"
           onSubmit={handleSubmit}
         >
+
           <input
             type="text"
             aria-label="Chat message"
             placeholder={
-              actionUnresolved || uncertain
-                ? "Resolve the current action first..."
-                : "Type your message..."
+              sessionExpired
+                ? "Start a new conversation..."
+                : handoverOpen
+                  ? "Complete or close the assistance form..."
+                  : actionUnresolved || uncertain
+                    ? "Resolve the current action first..."
+                    : "Type your message..."
             }
             value={message}
             onChange={(event) =>
@@ -1294,23 +1747,36 @@ export default function ChatPage() {
               chatDisabled || !message.trim()
             }
           >
+
             {busy ? (
+
               <LoaderCircle
                 size={21}
                 className="glow-chat-spinner"
               />
+
             ) : (
+
               <Send size={21} />
+
             )}
+
           </button>
+
         </form>
 
+        {/* Chat Footer */}
+
         <footer className="glow-chat-footer">
+
           English & Hinglish supported.
           Never share passwords or management tokens
           in the conversation.
+
         </footer>
+
       </section>
+
     </main>
   );
 }
