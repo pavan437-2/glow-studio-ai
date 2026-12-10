@@ -3,18 +3,19 @@ export type HandoverStatus =
     | "IN_PROGRESS"
     | "RESOLVED";
 
-// Reason returned by the backend HandoverReason enum.
-
-export type HandoverReason = string;
-
-// Suggestion returned by Gemini chat API.
+export type HandoverReason =
+    | "CUSTOMER_REQUEST"
+    | "INSUFFICIENT_KNOWLEDGE"
+    | "SPECIAL_SERVICE_REQUEST"
+    | "PAYMENT_ISSUE"
+    | "COMPLAINT"
+    | "APPOINTMENT_ISSUE"
+    | "OTHER";
 
 export interface HandoverSuggestion {
     reason: HandoverReason;
     summary: string;
 }
-
-// Customer support request.
 
 export interface CreateHandoverRequest {
     sessionId: string;
@@ -26,8 +27,6 @@ export interface CreateHandoverRequest {
     consent: boolean;
 }
 
-// Customer support response.
-
 export interface CustomerHandoverResponse {
     requestId: string;
     status: HandoverStatus;
@@ -35,8 +34,6 @@ export interface CustomerHandoverResponse {
     message: string;
     createdAt: string;
 }
-
-// Admin support request details.
 
 export interface HandoverResponse {
     id: string;
@@ -53,15 +50,11 @@ export interface HandoverResponse {
     resolvedAt: string | null;
 }
 
-// Admin status update request.
-
 export interface UpdateHandoverStatusRequest {
     status: HandoverStatus;
     assignedTo?: string;
     staffNotes?: string;
 }
-
-// Admin dashboard statistics.
 
 export interface HandoverStatsResponse {
     total: number;

@@ -142,11 +142,18 @@
     color: #ea580c;
 }
 
-/* Knowledge Management - New */
+/* Knowledge Management */
 
 .admin-card-icon.indigo {
     background: #e0e7ff;
     color: #4f46e5;
+}
+
+/* Human Handover Management - New */
+
+.admin-card-icon.pink {
+    background: #fce7f3;
+    color: #db2777;
 }
 
 /* Card Content */

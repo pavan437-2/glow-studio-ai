@@ -8,6 +8,7 @@ import {
     ArrowRight,
     LayoutDashboard,
     Database,
+    Headset,
 } from "lucide-react";
 
 import "./AdminPage.css";
@@ -53,6 +54,14 @@ const adminModules = [
         icon: Database,
         color: "indigo",
     },
+    {
+        title: "Human Handover Management",
+        description:
+            "View customer assistance requests, assign staff, manage follow-ups and resolve customer issues.",
+        path: "/admin/handovers",
+        icon: Headset,
+        color: "pink",
+    },
 ];
 
 function AdminPage() {
@@ -76,8 +85,9 @@ function AdminPage() {
 
                     <p>
                         Manage Glow Studio's services,
-                        stylists, schedules, holidays
-                        and AI knowledge base.
+                        stylists, schedules, holidays,
+                        AI knowledge base and customer
+                        assistance requests.
                     </p>
 
                 </div>
@@ -90,8 +100,9 @@ function AdminPage() {
                 <h2>Welcome to Glow Studio</h2>
 
                 <p>
-                    Configure your salon operations and
-                    AI assistant from one place.
+                    Configure your salon operations,
+                    AI assistant and customer support
+                    from one place.
                     Select a management module
                     below to get started.
                 </p>
@@ -104,8 +115,9 @@ function AdminPage() {
                 <h2>Salon Management</h2>
 
                 <p>
-                    Configure and manage your salon resources
-                    and AI knowledge documents.
+                    Configure and manage your salon resources,
+                    AI knowledge documents and customer
+                    assistance requests.
                 </p>
 
             </div>

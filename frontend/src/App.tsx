@@ -14,6 +14,9 @@ import ManageBookingPage from "./Pages/ManageBookingPage";
 // Knowledge Management
 import KnowledgeManagementPage from "./Pages/KnowledgeManagementPage";
 
+// Human Handover Management
+import HandoverManagementPage from "./Pages/HandoverManagementPage";
+
 import ServicesPage from "./Pages/admin/ServicesPage";
 import StylistsPage from "./Pages/admin/StylistsPage";
 import SchedulePage from "./Pages/admin/SchedulePage";
@@ -28,6 +31,7 @@ function App() {
             <div className="app">
 
                 {/* Navigation Bar */}
+
                 <nav className="navbar">
 
                     <div className="brand">
@@ -61,6 +65,7 @@ function App() {
                 </nav>
 
                 {/* Page Routes */}
+
                 <main className="main-content">
 
                     <Routes>
@@ -129,6 +134,13 @@ function App() {
                         <Route
                             path="/admin/knowledge"
                             element={<KnowledgeManagementPage />}
+                        />
+
+                        {/* Human Handover Management */}
+
+                        <Route
+                            path="/admin/handovers"
+                            element={<HandoverManagementPage />}
                         />
 
                         {/* Invalid URL */}
