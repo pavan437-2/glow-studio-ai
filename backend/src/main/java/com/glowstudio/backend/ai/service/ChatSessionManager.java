@@ -245,7 +245,9 @@ public class ChatSessionManager {
                         session.getPendingAction()
                 ),
 
-                result.citations()
+                result.citations(),
+
+                result.handoverSuggestion()
         );
     }
 

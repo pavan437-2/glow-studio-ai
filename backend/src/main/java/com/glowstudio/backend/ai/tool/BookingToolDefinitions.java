@@ -44,7 +44,9 @@ public final class BookingToolDefinitions {
     // Session tools based on appointment authorization.
 
     public static List<Map<String, Object>> getSessionTools(
+
             boolean appointmentVerified
+
     ) {
 
         if (!appointmentVerified) {
@@ -65,7 +67,9 @@ public final class BookingToolDefinitions {
 
                                     prepareBookingTool(),
 
-                                    KnowledgeToolDefinitions.searchKnowledge()
+                                    KnowledgeToolDefinitions.searchKnowledge(),
+
+                                    HandoverToolDefinitions.prepareHandover()
                             )
                     )
             );
@@ -95,7 +99,9 @@ public final class BookingToolDefinitions {
 
                                 prepareRescheduleTool(),
 
-                                KnowledgeToolDefinitions.searchKnowledge()
+                                KnowledgeToolDefinitions.searchKnowledge(),
+
+                                HandoverToolDefinitions.prepareHandover()
                         )
                 )
         );

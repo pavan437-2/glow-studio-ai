@@ -8,6 +8,7 @@ import com.glowstudio.backend.ai.rag.tool.KnowledgeToolResult;
 
 import com.glowstudio.backend.dto.AvailabilityResponse;
 import com.glowstudio.backend.dto.BookingRequest;
+import com.glowstudio.backend.dto.HandoverSuggestionResponse;
 
 import com.glowstudio.backend.model.PendingAction;
 import com.glowstudio.backend.model.SalonService;
@@ -49,6 +50,8 @@ public class BookingToolExecutor {
 
     private final KnowledgeSearchTool knowledgeSearchTool;
 
+    private final HandoverTool handoverTool;
+
     private final ObjectMapper objectMapper;
 
     public BookingToolExecutor(
@@ -66,7 +69,9 @@ public class BookingToolExecutor {
 
             KnowledgeSearchTool knowledgeSearchTool,
 
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+
+            HandoverTool handoverTool
 
     ) {
 
@@ -84,6 +89,8 @@ public class BookingToolExecutor {
         this.knowledgeSearchTool = knowledgeSearchTool;
 
         this.objectMapper = objectMapper;
+
+        this.handoverTool = handoverTool;
     }
 
     // Existing read-only tool execution method.
@@ -166,7 +173,8 @@ public class BookingToolExecutor {
     }
 
     // Session-based tool execution method.
-    // Supports booking, cancellation and rescheduling.
+    // Supports booking, cancellation, rescheduling
+    // and human assistance suggestions.
 
     public Map<String, Object> execute(
 
@@ -191,6 +199,31 @@ public class BookingToolExecutor {
         try {
 
             return switch (toolName) {
+
+                // Prepare a human assistance suggestion.
+                // Does not create an actual handover ticket.
+
+                case "prepare_handover" -> {
+
+                    requirePreparationContext(context);
+
+                    HandoverSuggestionResponse suggestion =
+                            handoverTool.execute(safeArguments);
+
+                    yield Map.of(
+
+                            "success", true,
+
+                            "status", "HANDOVER_SUGGESTED",
+
+                            "handoverSuggestion", suggestion,
+
+                            "message",
+                            "Human assistance suggestion prepared. "
+                                    + "Customer consent and form submission "
+                                    + "are required."
+                    );
+                }
 
                 case "prepare_booking" -> {
 

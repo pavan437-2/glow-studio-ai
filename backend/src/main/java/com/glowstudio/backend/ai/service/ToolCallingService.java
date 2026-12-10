@@ -13,6 +13,7 @@ import com.glowstudio.backend.ai.tool.BookingToolExecutor;
 import com.glowstudio.backend.ai.tool.ToolExecutionContext;
 
 import com.glowstudio.backend.dto.KnowledgeCitation;
+import com.glowstudio.backend.dto.HandoverSuggestionResponse;
 
 import com.glowstudio.backend.model.ChatMessage;
 import com.glowstudio.backend.model.PendingAction;
@@ -77,22 +78,28 @@ public class ToolCallingService {
 
             PendingAction pendingAction,
 
-            List<KnowledgeCitation> citations
+            List<KnowledgeCitation> citations,
+
+            HandoverSuggestionResponse handoverSuggestion
 
     ) {
 
         public ToolChatResult {
 
             executedTools = executedTools == null
+
                     ? List.of()
+
                     : List.copyOf(executedTools);
 
             citations = citations == null
+
                     ? List.of()
+
                     : List.copyOf(citations);
         }
 
-        // Backward compatibility for read-only responses.
+        // Compatibility with read-only responses.
 
         public ToolChatResult(
 
@@ -103,14 +110,20 @@ public class ToolCallingService {
         ) {
 
             this(
+
                     reply,
+
                     executedTools,
+
                     null,
-                    List.of()
+
+                    List.of(),
+
+                    null
             );
         }
 
-        // Backward compatibility for pending actions.
+        // Compatibility with appointment actions.
 
         public ToolChatResult(
 
@@ -123,10 +136,44 @@ public class ToolCallingService {
         ) {
 
             this(
+
                     reply,
+
                     executedTools,
+
                     pendingAction,
-                    List.of()
+
+                    List.of(),
+
+                    null
+            );
+        }
+
+        // Compatibility with RAG responses.
+
+        public ToolChatResult(
+
+                String reply,
+
+                List<String> executedTools,
+
+                PendingAction pendingAction,
+
+                List<KnowledgeCitation> citations
+
+        ) {
+
+            this(
+
+                    reply,
+
+                    executedTools,
+
+                    pendingAction,
+
+                    citations,
+
+                    null
             );
         }
     }
@@ -331,7 +378,7 @@ public class ToolCallingService {
             Map<String, Object> request =
                     new LinkedHashMap<>();
 
-            // Add existing salon and RAG instructions.
+            // Add existing salon, RAG and handover instructions.
 
             request.put(
 
@@ -474,6 +521,42 @@ public class ToolCallingService {
                 break;
             }
 
+            // STEP 903:
+            // Prevent conflicting preparation requests.
+
+            long preparationCount = functionCalls.stream()
+
+                    .filter(call ->
+
+                            "prepare_handover".equals(call.name())
+
+                            || "prepare_booking".equals(call.name())
+
+                            || "prepare_cancellation".equals(call.name())
+
+                            || "prepare_reschedule".equals(call.name())
+                    )
+
+                    .count();
+
+            if (preparationCount > 1) {
+
+                return new ToolChatResult(
+
+                        "I can help with one request at a time. "
+                                + "Would you like to continue with your "
+                                + "appointment or speak with our salon team?",
+
+                        List.copyOf(executedTools),
+
+                        null,
+
+                        List.of(),
+
+                        null
+                );
+            }
+
             // Preserve original model content, including
             // function calls and Gemini thought signatures.
 
@@ -504,6 +587,39 @@ public class ToolCallingService {
                         );
 
                 executedTools.add(toolName);
+
+                // STEP 904:
+                // Handle human handover suggestions.
+
+                if ("prepare_handover".equals(toolName)
+
+                        && context != null
+
+                        && Boolean.TRUE.equals(
+                                toolResult.get("success")
+                        )
+
+                        && "HANDOVER_SUGGESTED".equals(
+                                toolResult.get("status")
+                        )
+
+                        && toolResult.get("handoverSuggestion")
+                                instanceof HandoverSuggestionResponse suggestion) {
+
+                    return new ToolChatResult(
+
+                            "Of course! Please complete the form below "
+                                    + "to request assistance from our salon team.",
+
+                            List.copyOf(executedTools),
+
+                            null,
+
+                            List.of(),
+
+                            suggestion
+                    );
+                }
 
                 // Register retrieved knowledge evidence.
                 // Other tool responses remain unchanged.

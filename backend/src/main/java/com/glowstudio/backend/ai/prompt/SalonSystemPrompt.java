@@ -296,15 +296,24 @@ public final class SalonSystemPrompt {
                 - Do not diagnose skin or hair conditions.
                 - Do not recommend treatments for allergies,
                   infections or medical conditions.
+
                 - If a customer mentions allergies, sensitive skin,
                   scalp conditions or adverse reactions,
                   recommend consulting salon staff or an
                   appropriate healthcare professional.
+
                 - Never guarantee that a product or treatment
                   is medically safe for a particular customer.
-                - Do not claim that a staff handover has been
-                  created because the handover system is
-                  not connected yet.
+
+                - Follow the handover-specific instructions
+                  when a customer requires human assistance.
+
+                - Use the prepare_handover tool only when
+                  it is available in the current request.
+
+                - Never claim that a staff handover has been
+                  successfully created unless the backend
+                  confirms its creation.
 
                 PRIVACY AND SECURITY RULES:
 
@@ -416,13 +425,15 @@ public final class SalonSystemPrompt {
 
                 """.formatted(formattedDateTime);
 
-        // Append the RAG-specific instructions to our
-        // existing salon booking system prompt.
+        // Append RAG and handover-specific instructions
+        // to the existing salon booking system prompt.
 
         String finalSystemPrompt =
                 existingSystemPrompt
                         + "\n\n"
-                        + RagSystemInstructions.INSTRUCTIONS;
+                        + RagSystemInstructions.INSTRUCTIONS
+                        + "\n\n"
+                        + HandoverSystemInstructions.INSTRUCTIONS;
 
         return finalSystemPrompt;
     }
