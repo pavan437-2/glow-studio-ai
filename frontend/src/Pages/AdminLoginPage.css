@@ -1,0 +1,258 @@
+.al-page {
+    min-height: calc(100vh - 80px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 20px;
+    background: #f8f7fc;
+    box-sizing: border-box;
+}
+
+.al-card {
+    width: 100%;
+    max-width: 440px;
+    background: #ffffff;
+    padding: 36px;
+    border: 1px solid #e9e5f0;
+    border-radius: 20px;
+    box-shadow: 0 12px 40px rgba(36, 24, 65, 0.06);
+    box-sizing: border-box;
+}
+
+.al-header {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.al-logo {
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ede9fe;
+    color: #7c3aed;
+    border-radius: 18px;
+    margin: 0 auto 18px;
+}
+
+.al-header h1 {
+    font-size: 28px;
+    color: #1f2937;
+    margin: 0 0 8px;
+    font-weight: 750;
+}
+
+.al-header h2 {
+    font-size: 20px;
+    font-weight: 600;
+    color: #374151;
+    margin: 0 0 8px;
+}
+
+.al-header p {
+    font-size: 14px;
+    color: #6b7280;
+    margin: 0;
+    line-height: 1.6;
+}
+
+.al-form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.al-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.al-field label {
+    color: #374151;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.al-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 14px;
+    min-height: 50px;
+    border: 1px solid #d1d5db;
+    border-radius: 10px;
+    color: #9ca3af;
+    background: #ffffff;
+    transition:
+        border-color 0.2s,
+        box-shadow 0.2s;
+}
+
+.al-input-wrapper:focus-within {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 3px #ede9fe;
+}
+
+.al-input-wrapper > svg {
+    flex-shrink: 0;
+}
+
+.al-input-wrapper input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    border: none;
+    outline: none;
+    padding: 14px 0;
+    background: transparent;
+    color: #1f2937;
+    font-size: 14px;
+    box-shadow: none;
+}
+
+.al-input-wrapper input::placeholder {
+    color: #9ca3af;
+}
+
+.al-password-toggle {
+    border: none;
+    background: transparent;
+    color: #6b7280;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px;
+}
+
+.al-password-toggle:hover {
+    color: #7c3aed;
+}
+
+.al-submit {
+    width: 100%;
+    min-height: 50px;
+    border: none;
+    border-radius: 10px;
+    background: #7c3aed;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: background 0.2s;
+    margin-top: 4px;
+}
+
+.al-submit:hover:not(:disabled) {
+    background: #6d28d9;
+}
+
+.al-submit:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.al-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    padding: 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    line-height: 1.5;
+    margin-bottom: 20px;
+}
+
+.al-error svg {
+    flex-shrink: 0;
+}
+
+.al-divider {
+    height: 1px;
+    background: #e5e7eb;
+    margin: 26px 0 20px;
+}
+
+.al-back-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+    font-size: 14px;
+    color: #7c3aed;
+    font-weight: 500;
+}
+
+.al-back-link:hover {
+    color: #5b21b6;
+}
+
+.al-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: #9ca3af;
+    font-size: 12px;
+    margin-top: 24px;
+}
+
+.al-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: #7c3aed;
+}
+
+.al-spinner {
+    animation: al-spin 1s linear infinite;
+}
+
+@keyframes al-spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 480px) {
+
+    .al-page {
+        padding: 24px 14px;
+    }
+
+    .al-card {
+        padding: 26px 22px;
+        border-radius: 16px;
+    }
+
+    .al-header h1 {
+        font-size: 25px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .al-spinner {
+        animation: none;
+    }
+
+    .al-input-wrapper,
+    .al-submit {
+        transition: none;
+    }
+}

@@ -43,6 +43,7 @@ import type {
 } from "../types/dayView";
 
 import WalkInBookingForm from "../components/WalkInBookingForm";
+import WeeklyCalendar from "../components/WeeklyCalendar";
 
 import type { BookingResponse } from "../types/appointment";
 
@@ -67,12 +68,17 @@ const SLOT_LABELS: Record<DayViewSlotStatus, string> = {
 
 function getToday(): string {
 
+    return getSalonDate(new Date());
+}
+
+function getSalonDate(value: Date): string {
+
     const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: SALON_TIME_ZONE,
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
-    }).formatToParts(new Date());
+    }).formatToParts(value);
 
     const year = parts.find(
         part => part.type === "year"
@@ -145,6 +151,14 @@ function getErrorMessage(error: unknown): string {
             return "The requested information was not found.";
         }
 
+        if (error.response?.status === 401) {
+            return "Your administrator session has expired.";
+        }
+
+        if (error.response?.status === 403) {
+            return "You are not authorized to perform this action.";
+        }
+
         if (!error.response) {
             return "Unable to connect to the backend.";
         }
@@ -154,6 +168,11 @@ function getErrorMessage(error: unknown): string {
 }
 
 function AdminDayViewPage() {
+
+    // Calendar view state.
+
+    const [calendarView, setCalendarView] =
+        useState<"DAY" | "WEEK">("DAY");
 
     // Walk-in booking form state.
 
@@ -259,8 +278,6 @@ function AdminDayViewPage() {
             if (sequence === requestSequence.current) {
 
                 setError(getErrorMessage(error));
-
-                setData(null);
             }
 
         } finally {
@@ -273,10 +290,15 @@ function AdminDayViewPage() {
 
     }, [selectedDate]);
 
-    // Load daily schedule asynchronously.
-    // Preserve the previously corrected useEffect.
+    // Load daily appointments only in Day View.
+    // Preserve the previous ESLint fix.
 
     useEffect(() => {
+
+        if (calendarView !== "DAY") {
+
+            return;
+        }
 
         const sequenceRef = requestSequence;
 
@@ -293,7 +315,7 @@ function AdminDayViewPage() {
             sequenceRef.current++;
         };
 
-    }, [loadDayView]);
+    }, [loadDayView, calendarView]);
 
     // Refresh the dashboard and selected appointment.
 
@@ -302,7 +324,9 @@ function AdminDayViewPage() {
         if (
             operationLock.current
             || showWalkInForm
+            || calendarView !== "DAY"
         ) {
+
             return;
         }
 
@@ -339,7 +363,11 @@ function AdminDayViewPage() {
         appointmentId: string
     ) {
 
-        if (showWalkInForm) {
+        if (
+            showWalkInForm
+            || calendarView !== "DAY"
+        ) {
+
             return;
         }
 
@@ -361,6 +389,7 @@ function AdminDayViewPage() {
                 );
 
             if (sequence !== detailSequence.current) {
+
                 return;
             }
 
@@ -389,6 +418,7 @@ function AdminDayViewPage() {
     function closeAppointment() {
 
         if (updating) {
+
             return;
         }
 
@@ -401,7 +431,7 @@ function AdminDayViewPage() {
         setRequiresRefresh(false);
     }
 
-    // Corrected date selection function.
+    // Change selected date.
 
     function changeDate(value: string) {
 
@@ -411,6 +441,20 @@ function AdminDayViewPage() {
             || showWalkInForm
             || operationLock.current
         ) {
+
+            return;
+        }
+
+        // Week View manages its own API requests.
+
+        if (calendarView === "WEEK") {
+
+            closeAppointment();
+
+            setNotice("");
+
+            setSelectedDate(value);
+
             return;
         }
 
@@ -427,13 +471,82 @@ function AdminDayViewPage() {
 
         closeAppointment();
 
-        setData(null);
-
         setLoading(true);
+
+        setError("");
 
         setNotice("");
 
+        // Keep existing stylist options available
+        // while the next date is loading.
+
         setSelectedDate(value);
+    }
+
+    // Switch between Day View and Week View.
+
+    function changeCalendarView(
+        view: "DAY" | "WEEK"
+    ) {
+
+        if (
+            updating
+            || loadingDetails
+            || showWalkInForm
+            || operationLock.current
+            || view === calendarView
+        ) {
+
+            return;
+        }
+
+        requestSequence.current++;
+
+        closeAppointment();
+
+        setError("");
+
+        setNotice("");
+
+        if (view === "DAY") {
+
+            setLoading(true);
+
+        } else {
+
+            setLoading(false);
+        }
+
+        setCalendarView(view);
+    }
+
+    // Open a specific date from Weekly Calendar.
+
+    function handleOpenDay(date: string) {
+
+        if (
+            !date
+            || updating
+            || showWalkInForm
+            || operationLock.current
+        ) {
+
+            return;
+        }
+
+        requestSequence.current++;
+
+        closeAppointment();
+
+        setError("");
+
+        setNotice("");
+
+        setLoading(true);
+
+        setSelectedDate(date);
+
+        setCalendarView("DAY");
     }
 
     // Update appointment status.
@@ -449,7 +562,9 @@ function AdminDayViewPage() {
             || loadingDetails
             || loading
             || showWalkInForm
+            || calendarView !== "DAY"
         ) {
+
             return;
         }
 
@@ -460,6 +575,7 @@ function AdminDayViewPage() {
         );
 
         if (!confirmed) {
+
             return;
         }
 
@@ -478,10 +594,14 @@ function AdminDayViewPage() {
 
                     selectedAppointment.appointmentId,
 
-                    { status }
+                    {
+                        status,
+                    }
                 );
 
             setSelectedAppointment(response);
+
+            setRequiresRefresh(false);
 
             setNotice(
                 "Appointment status updated successfully."
@@ -492,8 +612,6 @@ function AdminDayViewPage() {
         } catch (error) {
 
             setError(getErrorMessage(error));
-
-            // Do not blindly retry an uncertain update.
 
             setRequiresRefresh(true);
 
@@ -512,10 +630,12 @@ function AdminDayViewPage() {
         if (
             operationLock.current
             || updating
-            || loadingDetails
             || loading
+            || loadingDetails
             || showWalkInForm
+            || calendarView !== "DAY"
         ) {
+
             return;
         }
 
@@ -534,7 +654,10 @@ function AdminDayViewPage() {
 
         setShowWalkInForm(false);
 
-        void loadDayView();
+        if (calendarView === "DAY") {
+
+            void loadDayView();
+        }
     }
 
     // Handle successful walk-in booking.
@@ -543,31 +666,9 @@ function AdminDayViewPage() {
         booking: BookingResponse
     ) {
 
-        const parts = new Intl.DateTimeFormat("en-GB", {
-
-            timeZone: SALON_TIME_ZONE,
-
-            year: "numeric",
-
-            month: "2-digit",
-
-            day: "2-digit",
-
-        }).formatToParts(new Date(booking.startTime));
-
-        const year = parts.find(
-            part => part.type === "year"
-        )?.value;
-
-        const month = parts.find(
-            part => part.type === "month"
-        )?.value;
-
-        const day = parts.find(
-            part => part.type === "day"
-        )?.value;
-
-        const bookingDate = `${year}-${month}-${day}`;
+        const bookingDate = getSalonDate(
+            new Date(booking.startTime)
+        );
 
         setNotice(
             "Walk-in appointment created successfully."
@@ -587,8 +688,6 @@ function AdminDayViewPage() {
 
             requestSequence.current++;
 
-            setData(null);
-
             setLoading(true);
 
             setSelectedDate(bookingDate);
@@ -596,22 +695,21 @@ function AdminDayViewPage() {
 
         // Do not close the form automatically.
         // The management token must remain visible
-        // until the staff member closes the form.
+        // until the administrator closes the form.
     }
 
-    // Filter stylists using actual backend data.
+    // Filter stylists.
 
     const visibleStylists =
 
         data?.stylists.filter(stylist =>
 
             !selectedStylist
-
             || stylist.stylistId === selectedStylist
 
         ) ?? [];
 
-    // Retrieve all appointments for visible stylists.
+    // Collect appointments for selected stylists.
 
     const allAppointments = visibleStylists
 
@@ -624,10 +722,13 @@ function AdminDayViewPage() {
             - new Date(second.startTime).getTime()
         );
 
+    // Search and filter appointment list.
+
+    const normalizedSearch =
+        search.trim().toLowerCase();
+
     const filteredAppointments =
         allAppointments.filter(appointment => {
-
-            const query = search.trim().toLowerCase();
 
             const matchesStatus =
 
@@ -635,21 +736,35 @@ function AdminDayViewPage() {
 
                 || appointment.status === statusFilter;
 
-            const searchableText = [
-                appointment.customerName,
-                appointment.customerPhone,
-                appointment.customerEmail,
-                appointment.serviceName,
-                appointment.stylistName,
-                appointment.appointmentId,
-            ].join(" ").toLowerCase();
+            const matchesSearch =
 
-            return matchesStatus
+                !normalizedSearch
 
-                && searchableText.includes(query);
+                || [
+
+                    appointment.appointmentId,
+
+                    appointment.customerName,
+
+                    appointment.customerPhone,
+
+                    appointment.customerEmail ?? "",
+
+                    appointment.serviceName,
+
+                    appointment.stylistName,
+
+                ].some(value =>
+
+                    value.toLowerCase().includes(
+                        normalizedSearch
+                    )
+                );
+
+            return matchesStatus && matchesSearch;
         });
 
-    // Generate timeline rows from backend slot data.
+    // Generate unique time slots.
 
     const timeSlots = Array.from(
 
@@ -670,34 +785,59 @@ function AdminDayViewPage() {
         - new Date(second).getTime()
     );
 
-    const relevantTimeSlots = timeSlots.filter(time =>
+    const relevantStatuses: DayViewSlotStatus[] = [
 
-        visibleStylists.some(stylist => {
+        "AVAILABLE",
 
-            const slot = stylist.slots.find(
+        "BOOKED",
 
-                item => item.startTime === time
-            );
+        "COMPLETED",
 
-            return slot && [
-                "AVAILABLE",
-                "BOOKED",
-                "COMPLETED",
-                "NO_SHOW",
-                "BREAK",
-                "PAST",
-                "OUTSIDE_BOOKING_WINDOW",
-            ].includes(slot.status);
-        })
-    );
+        "NO_SHOW",
+
+        "BREAK",
+
+        "PAST",
+
+        "OUTSIDE_BOOKING_WINDOW",
+    ];
 
     const visibleTimeSlots = showFullDay
 
         ? timeSlots
 
-        : relevantTimeSlots;
+        : timeSlots.filter(time =>
 
-    const stats = data?.stats;
+            visibleStylists.some(stylist =>
+
+                stylist.slots.some(slot =>
+
+                    slot.startTime === time
+
+                    && relevantStatuses.includes(
+                        slot.status
+                    )
+                )
+            )
+        );
+
+    // Prevent updates while another operation is running.
+
+    const controlsDisabled =
+
+        updating
+
+        || loading
+
+        || loadingDetails
+
+        || requiresRefresh
+
+        || showWalkInForm
+
+        || calendarView !== "DAY";
+
+    // Appointment status transition rules.
 
     const canCancel =
 
@@ -723,23 +863,22 @@ function AdminDayViewPage() {
             selectedAppointment.startTime
         ).getTime();
 
-    const controlsDisabled =
+    // Do not display stale daily appointments
+    // for a newly selected date.
 
-        updating
+    const currentDayData =
 
-        || loading
+        data?.date === selectedDate
 
-        || loadingDetails
+            ? data
 
-        || requiresRefresh
-
-        || showWalkInForm;
+            : null;
 
     return (
 
         <div className="adv-page">
 
-            {/* Back navigation */}
+            {/* Back to Admin Dashboard */}
 
             {!showWalkInForm && (
 
@@ -756,73 +895,154 @@ function AdminDayViewPage() {
 
             )}
 
-            {/* Header */}
+            {/* Page heading */}
 
             <div className="adv-header">
 
                 <div>
 
-                    <div className="adv-heading">
+                    <div className="adv-title">
 
                         <CalendarRange size={30} />
 
                         <h1>
-                            Daily Appointment Management
+
+                            Appointment Management
+
                         </h1>
 
                     </div>
 
                     <p>
-                        Monitor daily bookings,
-                        stylist schedules and
-                        appointment statuses.
+
+                        Manage salon appointments,
+                        stylist schedules and walk-in bookings.
+
                     </p>
 
                 </div>
 
-                {/* Dashboard header actions */}
+                {/* Day View header actions */}
 
-                <div className="adv-header-actions">
+                {calendarView === "DAY" && (
+
+                    <div className="adv-header-actions">
+
+                        <button
+                            type="button"
+                            className="adv-button adv-primary"
+                            disabled={
+                                loading
+                                || updating
+                                || loadingDetails
+                                || showWalkInForm
+                            }
+                            onClick={openWalkInForm}
+                        >
+
+                            <UserPlus size={18} />
+
+                            Walk-In Booking
+
+                        </button>
+
+                        <button
+                            type="button"
+                            className="adv-button adv-secondary"
+                            disabled={
+                                loading
+                                || updating
+                                || loadingDetails
+                                || showWalkInForm
+                            }
+                            onClick={() =>
+
+                                void refreshDashboard()
+                            }
+                        >
+
+                            <RefreshCw size={17} />
+
+                            Refresh
+
+                        </button>
+
+                    </div>
+
+                )}
+
+            </div>
+
+            {/* Day View and Week View switch */}
+
+            {!showWalkInForm && (
+
+                <div className="wc-view-switch">
 
                     <button
+
                         type="button"
-                        className="adv-button adv-primary"
-                        disabled={
-                            loading
-                            || updating
-                            || loadingDetails
-                            || showWalkInForm
+
+                        aria-pressed={
+                            calendarView === "DAY"
                         }
-                        onClick={openWalkInForm}
+
+                        className={
+                            calendarView === "DAY"
+                                ? "active"
+                                : ""
+                        }
+
+                        disabled={
+                            updating
+                            || loadingDetails
+                        }
+
+                        onClick={() => {
+
+                            changeCalendarView("DAY");
+                        }}
+
                     >
 
-                        <UserPlus size={18} />
-
-                        Walk-In Booking
+                        Day View
 
                     </button>
 
                     <button
+
                         type="button"
-                        className="adv-button adv-secondary"
-                        onClick={() => void refreshDashboard()}
+
+                        aria-pressed={
+                            calendarView === "WEEK"
+                        }
+
+                        className={
+                            calendarView === "WEEK"
+                                ? "active"
+                                : ""
+                        }
+
                         disabled={
                             loading
                             || updating
                             || loadingDetails
-                            || showWalkInForm
                         }
+
+                        onClick={() => {
+
+                            changeCalendarView("WEEK");
+                        }}
+
                     >
 
-                        <RefreshCw size={17} />
-
-                        Refresh
+                        Week View
 
                     </button>
 
                 </div>
 
-            </div>
+            )}
 
             {/* Walk-in booking form */}
 
@@ -840,58 +1060,106 @@ function AdminDayViewPage() {
 
             )}
 
-            {/* Hide dashboard while walk-in form is open */}
+            {/* Keep dashboard hidden during walk-in booking */}
 
             <div hidden={showWalkInForm}>
 
-                {/* Filters */}
+                {/* Shared date and stylist filters */}
 
                 <div className="adv-filters">
 
-                    <div className="adv-field">
+                    <div className="adv-filter-field">
 
                         <label htmlFor="adv-date">
-                            Appointment Date
+
+                            <CalendarDays size={17} />
+
+                            Select Date
+
                         </label>
 
                         <input
+
                             id="adv-date"
+
                             type="date"
+
                             value={selectedDate}
-                            disabled={updating}
-                            onChange={event =>
-                                changeDate(event.target.value)
+
+                            disabled={
+                                updating
+                                || (
+                                    calendarView === "DAY"
+                                    && loading
+                                )
                             }
+
+                            onChange={event => {
+
+                                changeDate(
+                                    event.target.value
+                                );
+                            }}
+
                         />
 
                     </div>
 
-                    <div className="adv-field">
+                    <div className="adv-filter-field">
 
                         <label htmlFor="adv-stylist">
-                            Stylist
+
+                            <Users size={17} />
+
+                            Select Stylist
+
                         </label>
 
                         <select
+
                             id="adv-stylist"
+
                             value={selectedStylist}
-                            disabled={loading || updating}
-                            onChange={event =>
-                                setSelectedStylist(
-                                    event.target.value
+
+                            disabled={
+                                updating
+                                || loadingDetails
+                                || (
+                                    calendarView === "DAY"
+                                    && loading
                                 )
                             }
+
+                            onChange={event => {
+
+                                if (operationLock.current) {
+
+                                    return;
+                                }
+
+                                closeAppointment();
+
+                                setSelectedStylist(
+                                    event.target.value
+                                );
+                            }}
+
                         >
 
                             <option value="">
+
                                 All Stylists
+
                             </option>
 
                             {data?.stylists.map(stylist => (
 
                                 <option
+
                                     key={stylist.stylistId}
+
                                     value={stylist.stylistId}
+
                                 >
 
                                     {stylist.stylistName}
@@ -905,13 +1173,25 @@ function AdminDayViewPage() {
                     </div>
 
                     <button
-                        type="button"
-                        className="adv-button adv-secondary"
-                        disabled={updating}
-                        onClick={() => changeDate(getToday())}
-                    >
 
-                        <CalendarDays size={17} />
+                        type="button"
+
+                        className="adv-button adv-secondary"
+
+                        disabled={
+                            updating
+                            || (
+                                calendarView === "DAY"
+                                && loading
+                            )
+                        }
+
+                        onClick={() => {
+
+                            changeDate(getToday());
+                        }}
+
+                    >
 
                         Today
 
@@ -919,1009 +1199,1420 @@ function AdminDayViewPage() {
 
                 </div>
 
-                {/* Messages */}
+                {/* Conditional calendar rendering */}
 
-                {error && (
-
-                    <div
-                        className="adv-message adv-error"
-                        role="alert"
-                    >
-
-                        <AlertCircle size={20} />
-
-                        {error}
-
-                    </div>
-
-                )}
-
-                {notice && (
-
-                    <div
-                        className="adv-message adv-success"
-                        role="status"
-                    >
-
-                        <CheckCircle size={20} />
-
-                        {notice}
-
-                    </div>
-
-                )}
-
-                {loading && (
-
-                    <div className="adv-empty">
-
-                        Loading daily appointment schedule...
-
-                    </div>
-
-                )}
-
-                {!loading && data && stats && (
+                {calendarView === "DAY" ? (
 
                     <>
 
-                        {/* Salon closure notice */}
+                        {/* Error messages */}
 
-                        {data.salonClosed && (
+                        {error && (
 
-                            <div className="adv-message adv-warning">
+                            <div
 
-                                <CalendarX size={24} />
+                                className="adv-message adv-error"
 
-                                <div>
+                                role="alert"
 
-                                    <strong>
-                                        Salon closed on selected date
-                                    </strong>
+                            >
 
-                                    <p>
-                                        {data.closureReason
-                                            || "Salon holiday"}
-                                    </p>
+                                <AlertCircle size={20} />
 
-                                </div>
+                                {error}
 
                             </div>
 
                         )}
 
-                        {/* Daily statistics */}
+                        {/* Success messages */}
 
-                        <div className="adv-section-heading">
+                        {notice && (
 
-                            <h2>Daily Overview</h2>
+                            <div
 
-                            <p>
-                                Statistics for all stylists
-                                on the selected date.
-                            </p>
+                                className="adv-message adv-success"
 
-                        </div>
+                                role="status"
 
-                        <div className="adv-stats-grid">
+                            >
 
-                            <div className="adv-stat">
+                                <CheckCircle size={20} />
 
-                                <CalendarDays size={24} />
-
-                                <span>Total Appointments</span>
-
-                                <strong>
-                                    {stats.totalAppointments}
-                                </strong>
+                                {notice}
 
                             </div>
 
-                            <div className="adv-stat adv-blue">
+                        )}
 
-                                <CalendarCheck size={24} />
+                        {/* Loading indicator */}
 
-                                <span>Confirmed</span>
+                        {loading && (
 
-                                <strong>
-                                    {stats.confirmedAppointments}
-                                </strong>
+                            <div className="adv-panel">
 
-                            </div>
+                                <p>
 
-                            <div className="adv-stat adv-green">
+                                    Loading daily appointments...
 
-                                <CheckCircle size={24} />
-
-                                <span>Completed</span>
-
-                                <strong>
-                                    {stats.completedAppointments}
-                                </strong>
+                                </p>
 
                             </div>
 
-                            <div className="adv-stat adv-red">
+                        )}
 
-                                <CalendarX size={24} />
+                        {!loading && currentDayData && (
 
-                                <span>Cancelled</span>
+                            <>
 
-                                <strong>
-                                    {stats.cancelledAppointments}
-                                </strong>
+                                {/* Salon closure information */}
 
-                            </div>
+                                {currentDayData.salonClosed && (
 
-                            <div className="adv-stat adv-orange">
+                                    <div className="adv-message adv-warning">
 
-                                <UserX size={24} />
+                                        <CalendarX size={20} />
 
-                                <span>No-show / Other</span>
+                                        <div>
 
-                                <strong>
-                                    {stats.otherAppointments}
-                                </strong>
+                                            <strong>
 
-                            </div>
+                                                Salon Closed
 
-                            <div className="adv-stat adv-cyan">
+                                            </strong>
 
-                                <IndianRupee size={24} />
+                                            <p>
 
-                                <span>Expected Revenue</span>
+                                                {currentDayData.closureReason
+                                                    || "The salon is closed on this date."}
 
-                                <strong>
-                                    {formatCurrency(
-                                        stats.expectedRevenue
-                                    )}
-                                </strong>
+                                            </p>
 
-                            </div>
+                                        </div>
 
-                            <div className="adv-stat adv-green">
+                                    </div>
 
-                                <IndianRupee size={24} />
+                                )}
 
-                                <span>Completed Service Value</span>
+                                {/* Daily appointment statistics */}
 
-                                <strong>
-                                    {formatCurrency(
-                                        stats.completedServiceValue
-                                    )}
-                                </strong>
+                                <div className="adv-stats-grid">
 
-                            </div>
+                                    <div className="adv-stat-card">
 
-                        </div>
+                                        <CalendarRange size={22} />
 
-                        {/* Stylist overview */}
+                                        <span>
 
-                        <div className="adv-section-heading">
+                                            Total Appointments
 
-                            <h2>Stylist Overview</h2>
+                                        </span>
 
-                            <p>
-                                Working status and
-                                appointment count.
-                            </p>
+                                        <strong>
 
-                        </div>
+                                            {currentDayData.stats.totalAppointments}
 
-                        <div className="adv-stylist-grid">
+                                        </strong>
 
-                            {visibleStylists.map(stylist => (
+                                    </div>
 
-                                <div
-                                    key={stylist.stylistId}
-                                    className="adv-stylist-card"
-                                >
+                                    <div className="adv-stat-card">
 
-                                    <Users size={23} />
+                                        <CalendarCheck size={22} />
 
-                                    <h3>
-                                        {stylist.stylistName}
-                                    </h3>
+                                        <span>
 
-                                    <span className={
+                                            Confirmed
 
-                                        stylist.working
+                                        </span>
 
-                                            ? "adv-working"
+                                        <strong>
 
-                                            : "adv-not-working"
-                                    }>
+                                            {currentDayData.stats.confirmedAppointments}
 
-                                        {stylist.working
+                                        </strong>
 
-                                            ? "Scheduled to work"
+                                    </div>
 
-                                            : "Unavailable"}
+                                    <div className="adv-stat-card">
 
-                                    </span>
+                                        <CheckCircle size={22} />
 
-                                    {stylist.unavailableReason && (
+                                        <span>
+
+                                            Completed
+
+                                        </span>
+
+                                        <strong>
+
+                                            {currentDayData.stats.completedAppointments}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div className="adv-stat-card">
+
+                                        <CalendarX size={22} />
+
+                                        <span>
+
+                                            Cancelled
+
+                                        </span>
+
+                                        <strong>
+
+                                            {currentDayData.stats.cancelledAppointments}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div className="adv-stat-card">
+
+                                        <UserX size={22} />
+
+                                        <span>
+
+                                            Other Appointments
+
+                                        </span>
+
+                                        <strong>
+
+                                            {currentDayData.stats.otherAppointments}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div className="adv-stat-card">
+
+                                        <IndianRupee size={22} />
+
+                                        <span>
+
+                                            Expected Revenue
+
+                                        </span>
+
+                                        <strong>
+
+                                            {formatCurrency(
+                                                currentDayData.stats.expectedRevenue
+                                            )}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div className="adv-stat-card">
+
+                                        <IndianRupee size={22} />
+
+                                        <span>
+
+                                            Completed Service Value
+
+                                        </span>
+
+                                        <strong>
+
+                                            {formatCurrency(
+                                                currentDayData.stats.completedServiceValue
+                                            )}
+
+                                        </strong>
+
+                                    </div>
+
+                                </div>
+
+                                {/* Stylist overview */}
+
+                                <div className="adv-panel">
+
+                                    <div className="adv-panel-header">
+
+                                        <div>
+
+                                            <h2>
+
+                                                Stylist Overview
+
+                                            </h2>
+
+                                            <p>
+
+                                                Working status and daily
+                                                appointment information.
+
+                                            </p>
+
+                                        </div>
+
+                                        <Users size={22} />
+
+                                    </div>
+
+                                    {visibleStylists.length === 0 ? (
 
                                         <p>
-                                            {stylist.unavailableReason}
+
+                                            No stylists available.
+
                                         </p>
+
+                                    ) : (
+
+                                        <div className="adv-stylist-grid">
+
+                                            {visibleStylists.map(stylist => (
+
+                                                <div
+
+                                                    key={stylist.stylistId}
+
+                                                    className="adv-stylist-card"
+
+                                                >
+
+                                                    <div className="adv-stylist-header">
+
+                                                        <h3>
+
+                                                            {stylist.stylistName}
+
+                                                        </h3>
+
+                                                        <span className={
+
+                                                            stylist.working
+
+                                                                ? "adv-status confirmed"
+
+                                                                : "adv-status cancelled"
+
+                                                        }>
+
+                                                            {stylist.working
+
+                                                                ? "Working"
+
+                                                                : "Unavailable"}
+
+                                                        </span>
+
+                                                    </div>
+
+                                                    {!stylist.working && (
+
+                                                        <p>
+
+                                                            {stylist.unavailableReason
+                                                                || "Not working on this date."}
+
+                                                        </p>
+
+                                                    )}
+
+                                                    <div className="adv-stylist-info">
+
+                                                        <span>
+
+                                                            Total Appointments
+
+                                                        </span>
+
+                                                        <strong>
+
+                                                            {stylist.appointments.length}
+
+                                                        </strong>
+
+                                                    </div>
+
+                                                    <div className="adv-stylist-info">
+
+                                                        <span>
+
+                                                            Confirmed
+
+                                                        </span>
+
+                                                        <strong>
+
+                                                            {stylist.appointments.filter(
+
+                                                                appointment =>
+
+                                                                    appointment.status === "CONFIRMED"
+
+                                                            ).length}
+
+                                                        </strong>
+
+                                                    </div>
+
+                                                    <div className="adv-stylist-info">
+
+                                                        <span>
+
+                                                            Available Slots
+
+                                                        </span>
+
+                                                        <strong>
+
+                                                            {stylist.slots.filter(
+
+                                                                slot =>
+
+                                                                    slot.status === "AVAILABLE"
+
+                                                            ).length}
+
+                                                        </strong>
+
+                                                    </div>
+
+                                                </div>
+
+                                            ))}
+
+                                        </div>
 
                                     )}
 
-                                    <p>
+                                </div>
 
-                                        {stylist.appointments.length}
+                                {/* Daily appointment calendar */}
 
-                                        {" appointments"}
+                                <div className="adv-panel">
 
-                                    </p>
+                                    <div className="adv-panel-header">
+
+                                        <div>
+
+                                            <h2>
+
+                                                Daily Appointment Calendar
+
+                                            </h2>
+
+                                            <p>
+
+                                                {formatDate(selectedDate)}
+
+                                                {" · "}
+
+                                                {currentDayData.slotDurationMinutes}
+
+                                                {" minute slots"}
+
+                                                {" · "}
+
+                                                {currentDayData.timeZone}
+
+                                            </p>
+
+                                        </div>
+
+                                        <label className="adv-checkbox">
+
+                                            <input
+
+                                                type="checkbox"
+
+                                                checked={showFullDay}
+
+                                                onChange={event => {
+
+                                                    setShowFullDay(
+                                                        event.target.checked
+                                                    );
+                                                }}
+
+                                            />
+
+                                            Show full day
+
+                                        </label>
+
+                                    </div>
+
+                                    {/* Calendar legend */}
+
+                                    <div className="adv-legend">
+
+                                        <span className="adv-legend-item">
+
+                                            <span className="adv-slot available" />
+
+                                            Available
+
+                                        </span>
+
+                                        <span className="adv-legend-item">
+
+                                            <span className="adv-slot booked" />
+
+                                            Booked
+
+                                        </span>
+
+                                        <span className="adv-legend-item">
+
+                                            <span className="adv-slot completed" />
+
+                                            Completed
+
+                                        </span>
+
+                                        <span className="adv-legend-item">
+
+                                            <span className="adv-slot no-show" />
+
+                                            No-show
+
+                                        </span>
+
+                                        <span className="adv-legend-item">
+
+                                            <span className="adv-slot break" />
+
+                                            Break
+
+                                        </span>
+
+                                        <span className="adv-legend-item">
+
+                                            <span className="adv-slot past" />
+
+                                            Past
+
+                                        </span>
+
+                                        <span className="adv-legend-item">
+
+                                            <span className="adv-slot outside-working-hours" />
+
+                                            Closed
+
+                                        </span>
+
+                                    </div>
+
+                                    {visibleStylists.length === 0
+
+                                        || visibleTimeSlots.length === 0 ? (
+
+                                        <div className="adv-empty">
+
+                                            No schedule available for
+                                            the selected date.
+
+                                        </div>
+
+                                    ) : (
+
+                                        <div className="adv-table-wrapper">
+
+                                            <table className="adv-calendar-table">
+
+                                                <thead>
+
+                                                    <tr>
+
+                                                        <th>
+
+                                                            Time
+
+                                                        </th>
+
+                                                        {visibleStylists.map(stylist => (
+
+                                                            <th key={stylist.stylistId}>
+
+                                                                {stylist.stylistName}
+
+                                                            </th>
+
+                                                        ))}
+
+                                                    </tr>
+
+                                                </thead>
+
+                                                <tbody>
+
+                                                    {visibleTimeSlots.map(time => (
+
+                                                        <tr key={time}>
+
+                                                            <td className="adv-time-cell">
+
+                                                                {formatTime(time)}
+
+                                                            </td>
+
+                                                            {visibleStylists.map(stylist => {
+
+                                                                const slot = stylist.slots.find(
+
+                                                                    item => item.startTime === time
+                                                                );
+
+                                                                if (!slot) {
+
+                                                                    return (
+
+                                                                        <td key={stylist.stylistId}>
+
+                                                                            <span>
+
+                                                                                —
+
+                                                                            </span>
+
+                                                                        </td>
+
+                                                                    );
+                                                                }
+
+                                                                const appointment =
+
+                                                                    stylist.appointments.find(
+
+                                                                        item =>
+
+                                                                            item.appointmentId
+                                                                            === slot.appointmentId
+                                                                    );
+
+                                                                const slotClass =
+
+                                                                    slot.status
+
+                                                                        .toLowerCase()
+
+                                                                        .replaceAll("_", "-");
+
+                                                                return (
+
+                                                                    <td key={stylist.stylistId}>
+
+                                                                        {slot.appointmentId ? (
+
+                                                                            <button
+
+                                                                                type="button"
+
+                                                                                className={
+
+                                                                                    `adv-slot ${slotClass}`
+                                                                                }
+
+                                                                                disabled={
+                                                                                    updating
+                                                                                    || loadingDetails
+                                                                                }
+
+                                                                                title={
+                                                                                    slot.reason
+                                                                                    || SLOT_LABELS[slot.status]
+                                                                                }
+
+                                                                                onClick={() => {
+
+                                                                                    if (
+                                                                                        operationLock.current
+                                                                                        || !slot.appointmentId
+                                                                                    ) {
+
+                                                                                        return;
+                                                                                    }
+
+                                                                                    void openAppointment(
+                                                                                        slot.appointmentId
+                                                                                    );
+                                                                                }}
+
+                                                                            >
+
+                                                                                <strong>
+
+                                                                                    {appointment?.customerName
+
+                                                                                        || SLOT_LABELS[slot.status]}
+
+                                                                                </strong>
+
+                                                                                {appointment && (
+
+                                                                                    <span>
+
+                                                                                        {appointment.serviceName}
+
+                                                                                    </span>
+
+                                                                                )}
+
+                                                                            </button>
+
+                                                                        ) : (
+
+                                                                            <div
+
+                                                                                className={
+
+                                                                                    `adv-slot ${slotClass}`
+                                                                                }
+
+                                                                                title={
+                                                                                    slot.reason
+                                                                                    || SLOT_LABELS[slot.status]
+                                                                                }
+
+                                                                            >
+
+                                                                                {SLOT_LABELS[slot.status]}
+
+                                                                            </div>
+
+                                                                        )}
+
+                                                                    </td>
+
+                                                                );
+                                                            })}
+
+                                                        </tr>
+
+                                                    ))}
+
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    )}
 
                                 </div>
 
-                            ))}
+                                {/* Appointment list */}
 
-                        </div>
+                                <div className="adv-panel">
 
-                        {/* Timeline */}
+                                    <div className="adv-panel-header">
 
-                        <div className="adv-panel">
+                                        <div>
 
-                            <div className="adv-panel-header">
+                                            <h2>
 
-                                <div>
+                                                Appointment List
 
-                                    <h2>Daily Schedule</h2>
+                                            </h2>
 
-                                    <p>
-                                        All times in IST ·
-                                        {" "}
-                                        {data.slotDurationMinutes}
-                                        -minute intervals
-                                    </p>
+                                            <p>
 
-                                </div>
+                                                {filteredAppointments.length}
 
-                                <label className="adv-checkbox">
+                                                {" of "}
 
-                                    <input
-                                        type="checkbox"
-                                        checked={showFullDay}
-                                        onChange={event =>
-                                            setShowFullDay(
-                                                event.target.checked
-                                            )
-                                        }
-                                    />
+                                                {allAppointments.length}
 
-                                    Show full day
+                                                {" appointments"}
 
-                                </label>
+                                            </p>
 
-                            </div>
+                                        </div>
 
-                            <div className="adv-legend">
+                                    </div>
 
-                                <span className="adv-slot available">
-                                    Available
-                                </span>
+                                    {/* Appointment list filters */}
 
-                                <span className="adv-slot booked">
-                                    Booked
-                                </span>
+                                    <div className="adv-list-filters">
 
-                                <span className="adv-slot completed">
-                                    Completed
-                                </span>
+                                        <div className="adv-search">
 
-                                <span className="adv-slot no_show">
-                                    No-show
-                                </span>
+                                            <Search size={18} />
 
-                                <span className="adv-slot break">
-                                    Break
-                                </span>
+                                            <input
 
-                                <span className="adv-slot holiday">
-                                    Holiday
-                                </span>
+                                                type="search"
 
-                                <span className="adv-slot past">
-                                    Past / Closed
-                                </span>
+                                                aria-label="Search appointments"
 
-                            </div>
+                                                placeholder="Search customer, service, stylist..."
 
-                            {visibleTimeSlots.length === 0 ? (
+                                                value={search}
 
-                                <div className="adv-empty">
+                                                onChange={event => {
 
-                                    No working schedule or
-                                    appointments for this date.
+                                                    setSearch(
+                                                        event.target.value
+                                                    );
+                                                }}
 
-                                    Enable "Show full day"
-                                    to view unavailable periods.
+                                            />
 
-                                </div>
+                                        </div>
 
-                            ) : (
+                                        <select
 
-                                <div className="adv-table-wrapper">
+                                            aria-label="Filter appointment status"
 
-                                    <table className="adv-schedule-table">
+                                            value={statusFilter}
 
-                                        <thead>
+                                            onChange={event => {
 
-                                            <tr>
+                                                setStatusFilter(
+                                                    event.target.value
+                                                );
+                                            }}
 
-                                                <th>Time</th>
+                                        >
 
-                                                {visibleStylists.map(
-                                                    stylist => (
+                                            <option value="">
 
-                                                    <th
-                                                        key={stylist.stylistId}
-                                                    >
+                                                All Statuses
 
-                                                        {stylist.stylistName}
+                                            </option>
 
-                                                    </th>
+                                            <option value="CONFIRMED">
 
-                                                ))}
+                                                Confirmed
 
-                                            </tr>
+                                            </option>
 
-                                        </thead>
+                                            <option value="COMPLETED">
 
-                                        <tbody>
+                                                Completed
 
-                                            {visibleTimeSlots.map(time => (
+                                            </option>
 
-                                                <tr key={time}>
+                                            <option value="CANCELLED">
 
-                                                    <td className="adv-time">
+                                                Cancelled
 
-                                                        {formatTime(time)}
+                                            </option>
 
-                                                    </td>
+                                            <option value="NO_SHOW">
 
-                                                    {visibleStylists.map(
-                                                        stylist => {
+                                                No-show
 
-                                                        const slot =
-                                                            stylist.slots.find(
-                                                                item =>
-                                                                    item.startTime
-                                                                    === time
-                                                            );
+                                            </option>
 
-                                                        if (!slot) {
+                                        </select>
 
-                                                            return (
+                                    </div>
 
-                                                                <td
-                                                                    key={stylist.stylistId}
-                                                                >
+                                    {filteredAppointments.length === 0 ? (
 
-                                                                    —
+                                        <div className="adv-empty">
 
-                                                                </td>
-                                                            );
-                                                        }
+                                            No appointments found.
 
-                                                        const appointment =
-                                                            stylist.appointments.find(
-                                                                item =>
-                                                                    item.appointmentId
-                                                                    === slot.appointmentId
-                                                            );
+                                        </div>
 
-                                                        const label =
+                                    ) : (
 
-                                                            appointment?.serviceName
+                                        <div className="adv-table-wrapper">
 
-                                                            || SLOT_LABELS[slot.status];
+                                            <table className="adv-appointment-table">
 
-                                                        return (
+                                                <thead>
 
-                                                            <td
-                                                                key={stylist.stylistId}
-                                                            >
+                                                    <tr>
 
-                                                                {appointment ? (
+                                                        <th>Time</th>
 
-                                                                    <button
-                                                                        type="button"
-                                                                        className={
-                                                                            `adv-slot adv-slot-button ${slot.status.toLowerCase()}`
-                                                                        }
-                                                                        disabled={
-                                                                            updating
-                                                                            || loadingDetails
-                                                                        }
-                                                                        onClick={() =>
-                                                                            void openAppointment(
-                                                                                appointment.appointmentId
-                                                                            )
-                                                                        }
-                                                                    >
+                                                        <th>Customer</th>
 
-                                                                        <strong>
-                                                                            {label}
-                                                                        </strong>
+                                                        <th>Service</th>
 
-                                                                        <small>
-                                                                            {appointment.customerName}
-                                                                        </small>
+                                                        <th>Stylist</th>
 
-                                                                    </button>
+                                                        <th>Price</th>
 
-                                                                ) : (
+                                                        <th>Source</th>
 
-                                                                    <div
-                                                                        className={
-                                                                            `adv-slot ${slot.status.toLowerCase()}`
-                                                                        }
-                                                                        title={
-                                                                            slot.reason
-                                                                            || label
-                                                                        }
-                                                                    >
+                                                        <th>Status</th>
 
-                                                                        {label}
+                                                        <th>Action</th>
 
-                                                                    </div>
+                                                    </tr>
 
+                                                </thead>
+
+                                                <tbody>
+
+                                                    {filteredAppointments.map(appointment => (
+
+                                                        <tr key={appointment.appointmentId}>
+
+                                                            <td>
+
+                                                                {formatTime(
+                                                                    appointment.startTime
+                                                                )}
+
+                                                                {" – "}
+
+                                                                {formatTime(
+                                                                    appointment.endTime
                                                                 )}
 
                                                             </td>
 
-                                                        );
-                                                    })}
+                                                            <td>
 
-                                                </tr>
+                                                                <strong>
 
-                                            ))}
+                                                                    {appointment.customerName}
 
-                                        </tbody>
+                                                                </strong>
 
-                                    </table>
+                                                                <div>
+
+                                                                    {appointment.customerPhone}
+
+                                                                </div>
+
+                                                            </td>
+
+                                                            <td>
+
+                                                                {appointment.serviceName}
+
+                                                            </td>
+
+                                                            <td>
+
+                                                                {appointment.stylistName}
+
+                                                            </td>
+
+                                                            <td>
+
+                                                                {formatCurrency(
+                                                                    appointment.price
+                                                                )}
+
+                                                            </td>
+
+                                                            <td>
+
+                                                                {formatStatus(
+                                                                    appointment.source
+                                                                )}
+
+                                                            </td>
+
+                                                            <td>
+
+                                                                <span className={
+
+                                                                    `adv-status ${appointment.status.toLowerCase()}`
+
+                                                                }>
+
+                                                                    {formatStatus(
+                                                                        appointment.status
+                                                                    )}
+
+                                                                </span>
+
+                                                            </td>
+
+                                                            <td>
+
+                                                                <button
+
+                                                                    type="button"
+
+                                                                    className="adv-button adv-secondary"
+
+                                                                    disabled={
+                                                                        updating
+                                                                        || loadingDetails
+                                                                    }
+
+                                                                    onClick={() => {
+
+                                                                        if (operationLock.current) {
+
+                                                                            return;
+                                                                        }
+
+                                                                        void openAppointment(
+                                                                            appointment.appointmentId
+                                                                        );
+                                                                    }}
+
+                                                                >
+
+                                                                    View Details
+
+                                                                </button>
+
+                                                            </td>
+
+                                                        </tr>
+
+                                                    ))}
+
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    )}
 
                                 </div>
 
-                            )}
+                            </>
 
-                        </div>
+                        )}
 
-                        {/* Appointment list */}
+                        {/* Appointment details loading */}
 
-                        <div className="adv-panel">
+                        {loadingDetails && (
 
-                            <div className="adv-panel-header">
+                            <div className="adv-panel">
 
-                                <div>
+                                Loading appointment details...
 
-                                    <h2>Appointments</h2>
+                            </div>
 
-                                    <p>
-                                        {filteredAppointments.length}
-                                        {" appointment(s)"}
+                        )}
+
+                        {/* Selected appointment details */}
+
+                        {selectedAppointment && (
+
+                            <div className="adv-details-panel">
+
+                                <div className="adv-panel-header">
+
+                                    <div>
+
+                                        <h2>
+
+                                            Appointment Details
+
+                                        </h2>
+
+                                        <span className={
+
+                                            `adv-status ${selectedAppointment.status.toLowerCase()}`
+
+                                        }>
+
+                                            {formatStatus(
+                                                selectedAppointment.status
+                                            )}
+
+                                        </span>
+
+                                    </div>
+
+                                    <button
+
+                                        type="button"
+
+                                        className="adv-close-button"
+
+                                        aria-label="Close appointment details"
+
+                                        disabled={updating}
+
+                                        onClick={closeAppointment}
+
+                                    >
+
+                                        <X size={22} />
+
+                                    </button>
+
+                                </div>
+
+                                <div className="adv-detail-grid">
+
+                                    <div>
+
+                                        <label>
+
+                                            Appointment ID
+
+                                        </label>
+
+                                        <strong>
+
+                                            {selectedAppointment.appointmentId}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            <Users size={16} />
+
+                                            Customer
+
+                                        </label>
+
+                                        <strong>
+
+                                            {selectedAppointment.customerName}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            <Phone size={16} />
+
+                                            Phone
+
+                                        </label>
+
+                                        <strong>
+
+                                            {selectedAppointment.customerPhone}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            <Mail size={16} />
+
+                                            Email
+
+                                        </label>
+
+                                        <strong>
+
+                                            {selectedAppointment.customerEmail
+                                                || "Not provided"}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            <Scissors size={16} />
+
+                                            Service
+
+                                        </label>
+
+                                        <strong>
+
+                                            {selectedAppointment.serviceName}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            Stylist
+
+                                        </label>
+
+                                        <strong>
+
+                                            {selectedAppointment.stylistName}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            <CalendarDays size={16} />
+
+                                            Date
+
+                                        </label>
+
+                                        <strong>
+
+                                            {formatDate(
+                                                selectedAppointment.startTime
+                                            )}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            <Clock size={16} />
+
+                                            Time
+
+                                        </label>
+
+                                        <strong>
+
+                                            {formatTime(
+                                                selectedAppointment.startTime
+                                            )}
+
+                                            {" – "}
+
+                                            {formatTime(
+                                                selectedAppointment.endTime
+                                            )}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            Duration
+
+                                        </label>
+
+                                        <strong>
+
+                                            {selectedAppointment.durationMinutes}
+
+                                            {" minutes"}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            Price
+
+                                        </label>
+
+                                        <strong>
+
+                                            {formatCurrency(
+                                                selectedAppointment.price
+                                            )}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            Booking Source
+
+                                        </label>
+
+                                        <strong>
+
+                                            {formatStatus(
+                                                selectedAppointment.source
+                                            )}
+
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <label>
+
+                                            Notes
+
+                                        </label>
+
+                                        <strong>
+
+                                            {selectedAppointment.notes
+                                                || "No notes"}
+
+                                        </strong>
+
+                                    </div>
+
+                                </div>
+
+                                {/* Refresh required warning */}
+
+                                {requiresRefresh && (
+
+                                    <div className="adv-message adv-warning">
+
+                                        Please refresh before making
+                                        another appointment update.
+
+                                    </div>
+
+                                )}
+
+                                {/* Appointment status actions */}
+
+                                {selectedAppointment.status === "CONFIRMED" && (
+
+                                    <div className="adv-detail-actions">
+
+                                        <button
+
+                                            type="button"
+
+                                            className="adv-button adv-complete"
+
+                                            disabled={
+                                                controlsDisabled
+                                                || !canComplete
+                                            }
+
+                                            onClick={() =>
+
+                                                void handleStatusUpdate(
+                                                    "COMPLETED"
+                                                )
+                                            }
+
+                                        >
+
+                                            <CheckCircle size={17} />
+
+                                            Mark Completed
+
+                                        </button>
+
+                                        <button
+
+                                            type="button"
+
+                                            className="adv-button adv-cancel"
+
+                                            disabled={
+                                                controlsDisabled
+                                                || !canCancel
+                                            }
+
+                                            onClick={() =>
+
+                                                void handleStatusUpdate(
+                                                    "CANCELLED"
+                                                )
+                                            }
+
+                                        >
+
+                                            <CalendarX size={17} />
+
+                                            Cancel Appointment
+
+                                        </button>
+
+                                        <button
+
+                                            type="button"
+
+                                            className="adv-button adv-no-show"
+
+                                            disabled={
+                                                controlsDisabled
+                                                || !canMarkNoShow
+                                            }
+
+                                            onClick={() =>
+
+                                                void handleStatusUpdate(
+                                                    "NO_SHOW"
+                                                )
+                                            }
+
+                                        >
+
+                                            <UserX size={17} />
+
+                                            Mark No-show
+
+                                        </button>
+
+                                    </div>
+
+                                )}
+
+                                {selectedAppointment.status !== "CONFIRMED" && (
+
+                                    <p className="adv-final-status">
+
+                                        This appointment has a final status
+                                        and cannot be reopened.
+
                                     </p>
 
-                                </div>
+                                )}
+
+                                {updating && (
+
+                                    <p>
+
+                                        Updating appointment...
+
+                                    </p>
+
+                                )}
 
                             </div>
 
-                            <div className="adv-list-filters">
-
-                                <div className="adv-search">
-
-                                    <Search size={18} />
-
-                                    <input
-                                        type="search"
-                                        aria-label="Search appointments"
-                                        placeholder="Search customer, service or stylist..."
-                                        value={search}
-                                        onChange={event =>
-                                            setSearch(event.target.value)
-                                        }
-                                    />
-
-                                </div>
-
-                                <select
-                                    aria-label="Filter appointment status"
-                                    value={statusFilter}
-                                    onChange={event =>
-                                        setStatusFilter(
-                                            event.target.value
-                                        )
-                                    }
-                                >
-
-                                    <option value="">
-                                        All Statuses
-                                    </option>
-
-                                    <option value="CONFIRMED">
-                                        Confirmed
-                                    </option>
-
-                                    <option value="COMPLETED">
-                                        Completed
-                                    </option>
-
-                                    <option value="CANCELLED">
-                                        Cancelled
-                                    </option>
-
-                                    <option value="NO_SHOW">
-                                        No-show
-                                    </option>
-
-                                </select>
-
-                            </div>
-
-                            {filteredAppointments.length === 0 ? (
-
-                                <div className="adv-empty">
-
-                                    No matching appointments found.
-
-                                </div>
-
-                            ) : (
-
-                                <div className="adv-table-wrapper">
-
-                                    <table className="adv-appointments-table">
-
-                                        <thead>
-
-                                            <tr>
-
-                                                <th>Time</th>
-
-                                                <th>Customer</th>
-
-                                                <th>Service</th>
-
-                                                <th>Stylist</th>
-
-                                                <th>Price</th>
-
-                                                <th>Source</th>
-
-                                                <th>Status</th>
-
-                                                <th>Action</th>
-
-                                            </tr>
-
-                                        </thead>
-
-                                        <tbody>
-
-                                            {filteredAppointments.map(
-                                                appointment => (
-
-                                                <tr
-                                                    key={appointment.appointmentId}
-                                                >
-
-                                                    <td>
-
-                                                        {formatTime(
-                                                            appointment.startTime
-                                                        )}
-
-                                                    </td>
-
-                                                    <td>
-
-                                                        <strong>
-                                                            {appointment.customerName}
-                                                        </strong>
-
-                                                        <small>
-                                                            {appointment.customerPhone}
-                                                        </small>
-
-                                                    </td>
-
-                                                    <td>
-                                                        {appointment.serviceName}
-                                                    </td>
-
-                                                    <td>
-                                                        {appointment.stylistName}
-                                                    </td>
-
-                                                    <td>
-
-                                                        {formatCurrency(
-                                                            appointment.price
-                                                        )}
-
-                                                    </td>
-
-                                                    <td>
-
-                                                        {formatStatus(
-                                                            appointment.source
-                                                        )}
-
-                                                    </td>
-
-                                                    <td>
-
-                                                        <span className={
-
-                                                            `adv-status ${appointment.status.toLowerCase()}`
-
-                                                        }>
-
-                                                            {formatStatus(
-                                                                appointment.status
-                                                            )}
-
-                                                        </span>
-
-                                                    </td>
-
-                                                    <td>
-
-                                                        <button
-                                                            type="button"
-                                                            className="adv-view-button"
-                                                            disabled={
-                                                                updating
-                                                                || loadingDetails
-                                                            }
-                                                            onClick={() =>
-                                                                void openAppointment(
-                                                                    appointment.appointmentId
-                                                                )
-                                                            }
-                                                        >
-
-                                                            View
-
-                                                        </button>
-
-                                                    </td>
-
-                                                </tr>
-
-                                            ))}
-
-                                        </tbody>
-
-                                    </table>
-
-                                </div>
-
-                            )}
-
-                        </div>
+                        )}
 
                     </>
 
-                )}
+                ) : (
 
-                {/* Appointment details */}
+                    /* Weekly Calendar */
 
-                {loadingDetails && (
+                    <WeeklyCalendar
 
-                    <div className="adv-panel">
+                        date={selectedDate}
 
-                        Loading appointment details...
+                        stylistId={
+                            selectedStylist || undefined
+                        }
 
-                    </div>
+                        onDateChange={changeDate}
 
-                )}
+                        onOpenDay={handleOpenDay}
 
-                {selectedAppointment && (
-
-                    <div className="adv-details-panel">
-
-                        <div className="adv-panel-header">
-
-                            <div>
-
-                                <h2>Appointment Details</h2>
-
-                                <span className={
-
-                                    `adv-status ${selectedAppointment.status.toLowerCase()}`
-
-                                }>
-
-                                    {formatStatus(
-                                        selectedAppointment.status
-                                    )}
-
-                                </span>
-
-                            </div>
-
-                            <button
-                                type="button"
-                                className="adv-close-button"
-                                aria-label="Close appointment details"
-                                disabled={updating}
-                                onClick={closeAppointment}
-                            >
-
-                                <X size={22} />
-
-                            </button>
-
-                        </div>
-
-                        <div className="adv-detail-grid">
-
-                            <div>
-
-                                <label>Appointment ID</label>
-
-                                <strong>
-                                    {selectedAppointment.appointmentId}
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>
-                                    <Users size={16} />
-                                    Customer
-                                </label>
-
-                                <strong>
-                                    {selectedAppointment.customerName}
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>
-                                    <Phone size={16} />
-                                    Phone
-                                </label>
-
-                                <strong>
-                                    {selectedAppointment.customerPhone}
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>
-                                    <Mail size={16} />
-                                    Email
-                                </label>
-
-                                <strong>
-
-                                    {selectedAppointment.customerEmail
-                                        || "Not provided"}
-
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>
-                                    <Scissors size={16} />
-                                    Service
-                                </label>
-
-                                <strong>
-                                    {selectedAppointment.serviceName}
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>Stylist</label>
-
-                                <strong>
-                                    {selectedAppointment.stylistName}
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>
-                                    <CalendarDays size={16} />
-                                    Date
-                                </label>
-
-                                <strong>
-
-                                    {formatDate(
-                                        selectedAppointment.startTime
-                                    )}
-
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>
-                                    <Clock size={16} />
-                                    Time
-                                </label>
-
-                                <strong>
-
-                                    {formatTime(
-                                        selectedAppointment.startTime
-                                    )}
-
-                                    {" – "}
-
-                                    {formatTime(
-                                        selectedAppointment.endTime
-                                    )}
-
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>Duration</label>
-
-                                <strong>
-
-                                    {selectedAppointment.durationMinutes}
-
-                                    {" minutes"}
-
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>Price</label>
-
-                                <strong>
-
-                                    {formatCurrency(
-                                        selectedAppointment.price
-                                    )}
-
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>Booking Source</label>
-
-                                <strong>
-
-                                    {formatStatus(
-                                        selectedAppointment.source
-                                    )}
-
-                                </strong>
-
-                            </div>
-
-                            <div>
-
-                                <label>Notes</label>
-
-                                <strong>
-
-                                    {selectedAppointment.notes
-                                        || "No notes"}
-
-                                </strong>
-
-                            </div>
-
-                        </div>
-
-                        {requiresRefresh && (
-
-                            <div className="adv-message adv-warning">
-
-                                Please refresh before making
-                                another appointment update.
-
-                            </div>
-
-                        )}
-
-                        {selectedAppointment.status === "CONFIRMED" && (
-
-                            <div className="adv-detail-actions">
-
-                                <button
-                                    type="button"
-                                    className="adv-button adv-complete"
-                                    disabled={
-                                        controlsDisabled || !canComplete
-                                    }
-                                    onClick={() =>
-                                        void handleStatusUpdate("COMPLETED")
-                                    }
-                                >
-
-                                    <CheckCircle size={17} />
-
-                                    Mark Completed
-
-                                </button>
-
-                                <button
-                                    type="button"
-                                    className="adv-button adv-cancel"
-                                    disabled={
-                                        controlsDisabled || !canCancel
-                                    }
-                                    onClick={() =>
-                                        void handleStatusUpdate("CANCELLED")
-                                    }
-                                >
-
-                                    <CalendarX size={17} />
-
-                                    Cancel Appointment
-
-                                </button>
-
-                                <button
-                                    type="button"
-                                    className="adv-button adv-no-show"
-                                    disabled={
-                                        controlsDisabled || !canMarkNoShow
-                                    }
-                                    onClick={() =>
-                                        void handleStatusUpdate("NO_SHOW")
-                                    }
-                                >
-
-                                    <UserX size={17} />
-
-                                    Mark No-show
-
-                                </button>
-
-                            </div>
-
-                        )}
-
-                        {selectedAppointment.status !== "CONFIRMED" && (
-
-                            <p className="adv-final-status">
-
-                                This appointment has a final status
-                                and cannot be reopened.
-
-                            </p>
-
-                        )}
-
-                        {updating && (
-
-                            <p>Updating appointment...</p>
-
-                        )}
-
-                    </div>
+                    />
 
                 )}
 

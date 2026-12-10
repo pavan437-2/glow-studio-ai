@@ -122,3 +122,46 @@ export interface UpdateAppointmentStatusRequest {
 
     status: DayViewAppointmentStatus;
 }
+
+export interface WeekViewDayResponse {
+
+    date: string;
+
+    salonClosed: boolean;
+
+    closureReason: string | null;
+
+    totalAppointments: number;
+
+    confirmedAppointments: number;
+
+    completedAppointments: number;
+
+    cancelledAppointments: number;
+
+    noShowAppointments: number;
+
+    appointments: DayViewAppointment[];
+}
+
+
+export interface WeekViewResponse {
+
+    weekStart: string;
+
+    weekEnd: string;
+
+    timeZone: string;
+
+    totalAppointments: number;
+
+    confirmedAppointments: number;
+
+    completedAppointments: number;
+
+    cancelledAppointments: number;
+
+    noShowAppointments: number;
+
+    days: WeekViewDayResponse[];
+}

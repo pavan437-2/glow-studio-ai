@@ -11,6 +11,10 @@ import type {
     BookingResponse,
 } from "../types/appointment";
 
+import type {
+    WeekViewResponse,
+} from "../types/dayView";
+
 const BASE_URL = "/admin/appointments";
 
 // Retrieve daily appointment schedule.
@@ -79,6 +83,34 @@ export async function createWalkInAppointment(
         request,
         {
             timeout: 60000,
+        }
+    );
+
+    return response.data;
+}
+export async function getWeekView(
+
+    date: string,
+
+    stylistId?: string,
+
+    signal?: AbortSignal
+
+): Promise<WeekViewResponse> {
+
+    const response = await api.get<WeekViewResponse>(
+
+        "/admin/appointments/week-view",
+
+        {
+            params: {
+
+                date,
+
+                stylistId: stylistId || undefined,
+            },
+
+            signal,
         }
     );
 
