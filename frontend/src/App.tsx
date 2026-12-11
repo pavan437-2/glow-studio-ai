@@ -48,6 +48,9 @@ import HandoverManagementPage from "./Pages/HandoverManagementPage";
 // Daily Appointment Management
 import AdminDayViewPage from "./Pages/AdminDayViewPage";
 
+// Appointment Reminder Management
+import ReminderManagementPage from "./Pages/ReminderManagementPage";
+
 // Administrator Management Pages
 import ServicesPage from "./Pages/admin/ServicesPage";
 import StylistsPage from "./Pages/admin/StylistsPage";
@@ -64,15 +67,10 @@ function AppNavigation() {
     const navigate = useNavigate();
 
     const {
-
         admin,
-
         isAuthenticated,
-
         loading,
-
         logout,
-
     } = useAuth();
 
     const [loggingOut, setLoggingOut] =
@@ -158,13 +156,9 @@ function AppNavigation() {
                     {/* Brand */}
 
                     <NavLink
-
                         to="/"
-
                         className="brand"
-
                         onClick={closeMenu}
-
                     >
 
                         <Scissors size={25} />
@@ -177,28 +171,21 @@ function AppNavigation() {
                     {/* Mobile Menu Button */}
 
                     <button
-
                         type="button"
-
                         className="mobile-menu-button"
-
                         aria-label={
                             menuOpen
                                 ? "Close navigation"
                                 : "Open navigation"
                         }
-
                         aria-expanded={menuOpen}
-
                         aria-controls="glow-navigation"
-
                         onClick={() => {
 
                             setMenuOpen(
                                 (previous) => !previous
                             );
                         }}
-
                     >
 
                         {menuOpen
@@ -215,25 +202,18 @@ function AppNavigation() {
                     {/* Navigation Links */}
 
                     <div
-
                         id="glow-navigation"
-
                         className={
                             `nav-links ${
                                 menuOpen ? "nav-open" : ""
                             }`
                         }
-
                     >
 
                         <NavLink
-
                             to="/"
-
                             end
-
                             onClick={closeMenu}
-
                         >
 
                             Home
@@ -241,11 +221,8 @@ function AppNavigation() {
                         </NavLink>
 
                         <NavLink
-
                             to="/book"
-
                             onClick={closeMenu}
-
                         >
 
                             Book Appointment
@@ -253,11 +230,8 @@ function AppNavigation() {
                         </NavLink>
 
                         <NavLink
-
                             to="/manage-booking"
-
                             onClick={closeMenu}
-
                         >
 
                             Manage Booking
@@ -265,11 +239,8 @@ function AppNavigation() {
                         </NavLink>
 
                         <NavLink
-
                             to="/chat"
-
                             onClick={closeMenu}
-
                         >
 
                             AI Assistant
@@ -284,11 +255,8 @@ function AppNavigation() {
                             <span className="nav-auth-loading">
 
                                 <LoaderCircle
-
                                     size={17}
-
                                     className="nav-spinner"
-
                                 />
 
                                 Checking session
@@ -302,13 +270,9 @@ function AppNavigation() {
                                 {/* Admin Dashboard */}
 
                                 <NavLink
-
                                     to="/admin"
-
                                     className="nav-admin-link"
-
                                     onClick={closeMenu}
-
                                 >
 
                                     <LayoutDashboard size={17} />
@@ -336,18 +300,13 @@ function AppNavigation() {
                                 {/* Logout Button */}
 
                                 <button
-
                                     type="button"
-
                                     className="nav-logout-button"
-
                                     disabled={loggingOut}
-
                                     onClick={() => {
 
                                         void handleLogout();
                                     }}
-
                                 >
 
                                     {loggingOut ? (
@@ -355,11 +314,8 @@ function AppNavigation() {
                                         <>
 
                                             <LoaderCircle
-
                                                 size={17}
-
                                                 className="nav-spinner"
-
                                             />
 
                                             Logging out...
@@ -375,6 +331,7 @@ function AppNavigation() {
                                             Logout
 
                                         </>
+
                                     )}
 
                                 </button>
@@ -386,13 +343,9 @@ function AppNavigation() {
                             /* Administrator Login */
 
                             <NavLink
-
                                 to="/admin/login"
-
                                 className="nav-admin-login"
-
                                 onClick={closeMenu}
-
                             >
 
                                 <ShieldCheck size={18} />
@@ -400,6 +353,7 @@ function AppNavigation() {
                                 Admin Login
 
                             </NavLink>
+
                         )}
 
                     </div>
@@ -414,11 +368,8 @@ function AppNavigation() {
             {logoutError && (
 
                 <div
-
                     className="nav-error-message"
-
                     role="alert"
-
                 >
 
                     <AlertCircle size={19} />
@@ -426,16 +377,12 @@ function AppNavigation() {
                     <span>{logoutError}</span>
 
                     <button
-
                         type="button"
-
                         aria-label="Dismiss error"
-
                         onClick={() => {
 
                             setLogoutError("");
                         }}
-
                     >
 
                         <X size={18} />
@@ -443,6 +390,7 @@ function AppNavigation() {
                     </button>
 
                 </div>
+
             )}
 
         </>
@@ -546,15 +494,20 @@ function App() {
                                 element={<AdminDayViewPage />}
                             />
 
+                            {/* Appointment Reminder Management */}
+
+                            <Route
+                                path="/admin/reminders"
+                                element={<ReminderManagementPage />}
+                            />
+
                         </Route>
 
 
                         {/* Invalid URL */}
 
                         <Route
-
                             path="*"
-
                             element={
 
                                 <div className="app-not-found">
@@ -576,7 +529,6 @@ function App() {
 
                                 </div>
                             }
-
                         />
 
                     </Routes>

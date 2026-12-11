@@ -10,7 +10,10 @@ import {
     Database,
     Headset,
     CalendarRange,
+    BellRing,
 } from "lucide-react";
+
+import MorningBriefing from "../components/MorningBriefing";
 
 import "./AdminPage.css";
 
@@ -66,10 +69,18 @@ const adminModules = [
     {
         title: "Daily Appointment Management",
         description:
-            "View daily bookings, stylist schedules, available slots and manage appointment statuses.",
+            "View daily and weekly bookings, stylist schedules, available slots and manage appointment statuses.",
         path: "/admin/day-view",
         icon: CalendarRange,
         color: "cyan",
+    },
+    {
+        title: "Appointment Reminders",
+        description:
+            "Generate AI-powered customer reminders and manage reminder history.",
+        path: "/admin/reminders",
+        icon: BellRing,
+        color: "violet",
     },
 ];
 
@@ -78,6 +89,8 @@ function AdminPage() {
     return (
 
         <div className="admin-page">
+
+            {/* Administrator dashboard header */}
 
             <div className="admin-header">
 
@@ -102,6 +115,8 @@ function AdminPage() {
 
             </div>
 
+            {/* Welcome section */}
+
             <div className="admin-welcome">
 
                 <h2>Welcome to Glow Studio</h2>
@@ -116,6 +131,12 @@ function AdminPage() {
 
             </div>
 
+            {/* AI Morning Briefing */}
+
+            <MorningBriefing />
+
+            {/* Salon management section */}
+
             <div className="admin-section-header">
 
                 <h2>Salon Management</h2>
@@ -127,6 +148,8 @@ function AdminPage() {
                 </p>
 
             </div>
+
+            {/* Management module cards */}
 
             <div className="admin-grid">
 

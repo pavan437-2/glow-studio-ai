@@ -1,23 +1,35 @@
-# Frontend
-node_modules/
-dist/
-
-# Backend
-target/
+# Java and Maven
+**/target/
 *.class
+*.log
 
-# Environment variables
+# React and Vite
+**/node_modules/
+**/dist/
+**/dist-ssr/
+*.tsbuildinfo
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
 
-# IDE files
-.vscode/
-.idea/
+# Local backend configuration
+**/application-local.properties
+**/application-local.yml
 
-# Logs
-*.log
+# IDE
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
 
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
